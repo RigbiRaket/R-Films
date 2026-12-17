@@ -2566,11 +2566,9 @@
   </form>
 </div>
 
-<!-- Шаг 9.4: фиксированная версия hls.js + SRI (sha384) и crossorigin —
-     браузер проверит целостность файла и не выполнит подменённый скрипт. -->
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"
-        integrity="sha384-9v3HcdYrO3D+OPDTjZ40RXocgE4GtXVCd3/mCS62JsM93JXgI1afJVuwjFvsu6ni"
-        crossorigin="anonymous" referrerpolicy="no-referrer" async></script>
+<!-- §9.4/Brave: hls.js лежит рядом со страницей (тот же origin), а не на CDN —
+     блокировщики (Brave Shields) не рубят движок, плеер не уходит в iframe. -->
+<script src="hls.min.js" async></script>
 <script>
 (() => {
   'use strict';
@@ -3476,7 +3474,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.39.4';
+  const PLAYER_UI_VERSION = '2.40.0';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4178,9 +4176,15 @@
     } catch (e) {}
   }
 
-  function whenHlsReady(cb) {
+  function whenHlsReady(cb, onFail) {
     if (window.Hls) return cb();
-    const iv = setInterval(() => { if (window.Hls) { clearInterval(iv); cb(); } }, 100);
+    const iv = setInterval(() => {
+      if (window.Hls) { clearInterval(iv); clearTimeout(to); cb(); }
+    }, 100);
+    const to = setTimeout(() => {
+      clearInterval(iv);
+      if (onFail) onFail();
+    }, 8000);
   }
 
   function playHls(url) {
@@ -4243,6 +4247,17 @@
       } else {
         playHlsNative(url);
       }
+    }, () => {
+      // Движок hls.js не загрузился (блокировщик/CDN/сеть) — не висим:
+      // нативный HLS (Safari) или запасной iframe источника.
+      if (nativeVideo.canPlayType('application/vnd.apple.mpegurl')) {
+        playHlsNative(masterUrl);
+        return;
+      }
+      if (fallbackUrl) { switchToFallback(); return; }
+      setLoading(false);
+      showToast('Движок HLS не загрузился — отключите блокировщик для сайта',
+        { error: true, retry: true });
     });
   }
 
