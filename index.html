@@ -2198,6 +2198,14 @@
               <input type="checkbox" id="wakeToggle" checked>
               <span class="toggle-switch"></span>
             </label>
+            <!-- §3.1 (Этап 1): мягкие субтитры — только для своего <video> и
+                 фильмов (у сериалов нужна привязка к серии). Строка появляется,
+                 когда дорожка найдена. -->
+            <label class="settings-toggle hidden" id="subsToggleRow">
+              <span>Субтитры (RU)</span>
+              <input type="checkbox" id="subsToggle">
+              <span class="toggle-switch"></span>
+            </label>
             <!-- 10.7: тумблер «Вибрация» убран (из перемотки вибрация тоже убрана). -->
             <!-- Шаг 9.2/10.4: таймер сна — тумблер; кнопки времени появляются
                  ниже только после включения. Живёт только в текущей сессии. -->
@@ -2440,6 +2448,8 @@
   const sleepOptions     = $('sleepOptions');
   const sleepToggle      = $('sleepToggle');
   const wakeToggle       = $('wakeToggle');
+  const subsToggle      = $('subsToggle');
+  const subsToggleRow   = $('subsToggleRow');
   const settingsGrid     = $('settingsGrid');
   const settingsStore    = $('settingsStore');
   const settingsBody     = $('settingsBody');
@@ -2452,9 +2462,12 @@
   // State
   let currentHls = null;
   let currentBlobUrl = null;
+  let pendingSiblingResume = null;   // §3.2: позиция до переподключения на синтетический мастер
+  let siblingProbeFor = null;        // §3.2: для какого уровня уже искали соседние качества
+  const preconnectedOrigins = new Set();   // §3.2: pre-resolve — уже прогретые origin'ы
   let playbackId = 0;
-  // 8.x-fix: метка «какой источник сейчас грузится». playHls асинхронно ждёт
-  // пробу мастера — без метки устаревшая загрузка могла подключить свой hls
+  // 8.x-fix: метка «какой источник сейчас грузится». hls.js подключается
+  // асинхронно — без метки устаревшая загрузка могла подключить свой hls
   // уже после смены серии и сбросить позицию.
   let sourceToken = 0;
   let userSpeed = 1;
@@ -2463,6 +2476,16 @@
   let audioNames = [];  // подписи озвучек из ссылки (&audio=...)
   let fallbackUrl = '';  // запасной iframe источника (&fallback=...; §13)
   let fallbackUsed = false;  // фолбэк уже применён — не зацикливаемся
+  // §3.1 (Этап 1): мягкие субтитры (WebVTT) для своего <video>.
+  let subImdb = '';          // IMDb-ID из &imdb= (цифры)
+  let subLang = 'ru';        // язык дорожки (ru/en)
+  let subsOn = false;        // включены ли субтитры (запоминается)
+  let subsEligible = false;  // фильм + есть IMDb + не iframe
+  let subState = 'idle';     // idle|loading|ready|none|error
+  let subTrack = null;       // <track> элемент
+  let subBlobUrl = null;     // blob URL готового WebVTT
+  let subRequestKey = '';    // ключ последнего запроса (imdb|lang)
+  const subCache = new Map();// готовый VTT по ключу (без повторного скачивания)
   let mp4Guard = null;  // U31: сторож прямого MP4 (нет метаданных → фолбэк)
   // U26: навигация серий внутри плеера (вариант D) — список серий страница
   // берёт сама у catalog-api движка (в ссылке только id тайтла и база API).
@@ -3205,7 +3228,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.37.99';
+  const PLAYER_UI_VERSION = '2.38.0';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -3842,104 +3865,69 @@
   // ============================================================
   //  HLS / Source Loading
   // ============================================================
-  // Атрибуты тега HLS. Наивный split(',') ломается на запятой внутри
-  // кавычек (например CODECS="avc1.640028,mp4a.40.2") — отсюда падал
-  // разбор мастера и «бесконечная загрузка» (§8, ревизия v2.37.46).
-  function parseHlsAttrs(spec) {
-    const attrs = {};
-    const re = /([A-Z0-9-]+)=("[^"]*"|[^,]*)/gi;
-    let m;
-    while ((m = re.exec(spec))) {
-      let v = m[2];
-      if (v.startsWith('"') && v.endsWith('"')) v = v.slice(1, -1);
-      attrs[m[1].toUpperCase()] = v.trim();
-    }
-    return attrs;
+  // §3.2: качества берём из родного разбора hls.js (`MANIFEST_PARSED`).
+  // Свою «пробу мастера» перед стартом убрали: она качала тот же мастер
+  // второй раз и задерживала play. Одиночный уровень играет как есть.
+  function detectQualityInUrl(url) {
+    const m = url.match(/\/(\d{3,4})p\//i) || url.match(/__(\d{3,4})p\./i);
+    return m ? m[1] : null;
   }
 
-  async function loadHlsWithProbing(inputUrl) {
-    let text = null;
-    try {
-      // §13: проба мастера не должна «вешаться» — иначе страница ждёт вечно.
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 8000);
-      const r = await fetch(inputUrl,
-        { credentials: 'omit', cache: 'no-store', signal: ctrl.signal });
-      clearTimeout(t);
-      if (r.ok) text = await r.text();
-    } catch (e) {}
-    if (!text) return { masterUrl: inputUrl };
+  // §3.2: «reachability»-эвристика больше не на горячем пути. Если hls.js
+  // увидел в потоке ОДИН уровень, а в URL есть метка качества, пробуем
+  // соседние качества по шаблону (`/480p/`, `__480p.`, `/480.m3u8`) и, если
+  // они живы, собираем синтетический мастер — селектор качества появится,
+  // как раньше, но уже после старта и только когда это действительно нужно.
+  const COMMON_QUALITIES = ['144','240','360','480','540','576','720','1080','1440','2160'];
+  const QUALITY_RES = {'144':[256,144],'240':[426,240],'360':[640,360],
+    '480':[854,480],'540':[960,540],'576':[1024,576],'720':[1280,720],
+    '1080':[1920,1080],'1440':[2560,1440],'2160':[3840,2160]};
 
-    const isMedia = !/#EXT-X-STREAM-INF:/i.test(text);
-    let variants = [];
-    
-    if (!isMedia) {
-      const lines = text.split(/\r?\n/);
-      for (let i = 0; i < lines.length; i++) {
-        if (lines[i].startsWith('#EXT-X-STREAM-INF:')) {
-          const attrs = parseHlsAttrs(lines[i].slice(18));
-          for (let j = i + 1; j < lines.length; j++) {
-            if (lines[j] && !lines[j].startsWith('#')) {
-              variants.push({
-                url: new URL(lines[j].trim(), inputUrl).toString(),
-                bandwidth: parseInt(attrs.BANDWIDTH) || 0,
-                width: attrs.RESOLUTION ? parseInt(attrs.RESOLUTION.split('x')[0]) : 0,
-                height: attrs.RESOLUTION ? parseInt(attrs.RESOLUTION.split('x')[1]) : 0,
-                name: attrs.NAME || '',
-              });
-              break;
-            }
-          }
-        }
-      }
-    }
-
-    if (variants.length > 1 || (isMedia && !detectQualityInUrl(inputUrl))) {
-      return { masterUrl: inputUrl };
-    }
-
-    const baseQ = isMedia ? detectQualityInUrl(inputUrl) : detectQualityInUrl(variants[0].url);
-    if (!baseQ) return { masterUrl: inputUrl };
-
-    const single = isMedia ? { url: inputUrl, bandwidth: 0, width: 0, height: 0 } : variants[0];
-    const COMMON_Q = ['144','240','360','480','540','576','720','1080','1440','2160'];
-    const RES_MAP = {'144':[256,144],'240':[426,240],'360':[640,360],'480':[854,480],'540':[960,540],'576':[1024,576],'720':[1280,720],'1080':[1920,1080],'1440':[2560,1440],'2160':[3840,2160]};
-    
-    setLoading(true);
-    const probed = [{ ...single, quality: baseQ }];
-    await Promise.all(COMMON_Q.filter(q => q !== baseQ).map(async q => {
-      let url = single.url;
-      url = url.replace(new RegExp(`/${baseQ}p/`, 'g'), `/${q}p/`)
-               .replace(new RegExp(`__${baseQ}p\\.`, 'g'), `__${q}p.`)
-               .replace(new RegExp(`/${baseQ}\\.m3u8`, 'g'), `/${q}.m3u8`);
-      if (url === single.url) return;
+  async function probeSiblingQualities(levelUrl) {
+    const baseQ = detectQualityInUrl(levelUrl);
+    if (!baseQ) return null;
+    const probed = [{ url: levelUrl, quality: baseQ, width: 0, height: 0, bandwidth: 1000000 }];
+    await Promise.all(COMMON_QUALITIES.filter(q => q !== baseQ).map(async q => {
+      const url = levelUrl
+        .replace(new RegExp(`/${baseQ}p/`, 'g'), `/${q}p/`)
+        .replace(new RegExp(`__${baseQ}p\\.`, 'g'), `__${q}p.`)
+        .replace(new RegExp(`/${baseQ}\\.m3u8`, 'g'), `/${q}.m3u8`);
+      if (url === levelUrl) return;
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 2000);
       try {
         const r = await fetch(url, { signal: ctrl.signal });
         if (r.ok && (await r.text()).startsWith('#EXTM3U')) {
-          const [w, h] = RES_MAP[q] || [0, 0];
+          const [w, h] = QUALITY_RES[q] || [0, 0];
           probed.push({ url, quality: q, width: w, height: h, bandwidth: 1000000 });
         }
       } catch {}
       clearTimeout(t);
     }));
-
-    if (probed.length <= 1) return { masterUrl: inputUrl };
-
+    if (probed.length <= 1) return null;
     probed.sort((a, b) => parseInt(b.quality) - parseInt(a.quality));
     let synth = '#EXTM3U\n#EXT-X-VERSION:3\n';
     probed.forEach(v => {
       synth += `#EXT-X-STREAM-INF:BANDWIDTH=${v.bandwidth || 1000000},RESOLUTION=${v.width}x${v.height},NAME=${v.quality}p\n${v.url}\n`;
     });
     const blob = new Blob([synth], { type: 'application/vnd.apple.mpegurl' });
-    currentBlobUrl = URL.createObjectURL(blob);
-    return { masterUrl: currentBlobUrl };
+    return URL.createObjectURL(blob);   // владелец ссылки — вызывающий
   }
 
-  function detectQualityInUrl(url) {
-    const m = url.match(/\/(\d{3,4})p\//i) || url.match(/__(\d{3,4})p\./i);
-    return m ? m[1] : null;
+  // §3.2: pre-resolve — греем DNS/TLS к CDN потока до нажатия «play».
+  function preconnectStreamOrigin(url) {
+    try {
+      const origin = new URL(url).origin;
+      if (!origin || origin === 'null' || preconnectedOrigins.has(origin)) return;
+      preconnectedOrigins.add(origin);
+      for (const rel of ['preconnect', 'dns-prefetch']) {
+        const link = document.createElement('link');
+        link.rel = rel;
+        link.href = origin;
+        if (rel === 'preconnect') link.crossOrigin = 'anonymous';
+        document.head.appendChild(link);
+      }
+    } catch (e) {}
   }
 
   function whenHlsReady(cb) {
@@ -3947,18 +3935,15 @@
     const iv = setInterval(() => { if (window.Hls) { clearInterval(iv); cb(); } }, 100);
   }
 
-  async function playHls(url) {
+  function playHls(url) {
     const token = ++sourceToken;
     stopPlayback();
     setLoading(true);
     showKind('video');
-    let masterUrl = url;
-    try {
-      ({ masterUrl } = await loadHlsWithProbing(url));
-    } catch (e) {
-      masterUrl = url;  // сбой пробы не должен ломать воспроизведение
-    }
-    if (token !== sourceToken) return;  // 8.x-fix: источник сменился — не подключаемся
+    maybeLoadSubtitles();
+    // §3.2: ссылку отдаём hls.js напрямую — без повторного скачивания
+    // мастера и без «пробы» до старта.
+    const masterUrl = url;
     whenHlsReady(() => {
       if (token !== sourceToken) return;
       if (window.Hls.isSupported()) {
@@ -3991,6 +3976,10 @@
           else nativeVideo.play().catch(() => {});
           if (data?.levels) buildQualityMenu(hls, data.levels);
           buildAudioMenu(hls, hls.audioTracks);
+          applySiblingResume();
+          // §3.2: качества ищем только если в потоке один уровень (иначе их
+          // уже дал hls.js) — и только в фоне, не задерживая старт.
+          maybeProbeSiblingQualities(hls, data && data.levels);
         });
         hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, (_, data) => {
           buildAudioMenu(hls, (data && data.audioTracks) || hls.audioTracks);
@@ -4007,6 +3996,40 @@
         playHlsNative(url);
       }
     });
+  }
+
+  // §3.2: после переподключения на синтетический мастер возвращаемся на ту же
+  // секунду (и не включаем звук, если пользователь стоял на паузе).
+  function applySiblingResume() {
+    if (!pendingSiblingResume) return;
+    const r = pendingSiblingResume;
+    pendingSiblingResume = null;
+    try { if (r.at > 1) nativeVideo.currentTime = r.at; } catch (e) {}
+    if (!r.playing) { try { nativeVideo.pause(); } catch (e) {} }
+  }
+
+  // §3.2: одиночный уровень + метка качества в URL → в фоне ищем соседние
+  // качества; нашлись — переподключаемся на синтетический мастер на той же
+  // секунде. Не нашлись — ничего не меняем.
+  async function maybeProbeSiblingQualities(hls, levels) {
+    if (!levels || levels.length !== 1) return;
+    const lv = levels[0];
+    // hls.js отдаёт `level.url` массивом (резервные адреса) — берём первый.
+    const levelUrl = Array.isArray(lv && lv.url) ? lv.url[0] : (lv && lv.url);
+    if (!levelUrl || siblingProbeFor === levelUrl) return;
+    siblingProbeFor = levelUrl;
+    const blobUrl = await probeSiblingQualities(levelUrl);
+    if (!blobUrl) return;
+    if (currentHls !== hls) {           // серия/источник сменились — пробу отменяем
+      URL.revokeObjectURL(blobUrl);
+      siblingProbeFor = null;           // вернёмся — попробуем снова
+      return;
+    }
+    const at = nativeVideo.currentTime || 0;
+    const playing = !nativeVideo.paused;
+    pendingSiblingResume = { at, playing };
+    playHls(blobUrl);
+    currentBlobUrl = blobUrl;           // revoke — в stopPlayback при следующей загрузке
   }
 
   // §13: источник/CDN ограничил прямой поток (фрагменты отдают 4xx) —
@@ -4114,6 +4137,7 @@
     sourceToken++;   // 8.x-fix: отменяем возможную устаревшую асинхронную playHls
     const myId = ++playbackId;
     nativeVideo.src = url;
+    maybeLoadSubtitles();
     nativeVideo.addEventListener('loadedmetadata', () => {
       if (myId === playbackId) {
         setLoading(false);
@@ -4138,6 +4162,7 @@
     stopPlayback();
     setLoading(true);
     showKind('video');
+    maybeLoadSubtitles();
     const myId = ++playbackId;
     nativeVideo.src = url;
     nativeVideo.addEventListener('loadedmetadata', () => {
@@ -4192,6 +4217,9 @@
 
   function stopPlayback() {
     clearSeekWatchdog();
+    removeSubtitles();
+    // §3.2: при пересмотре того же одиночного потока снова ищем соседей.
+    siblingProbeFor = null;
     hideErrorOverlay();
     hideBigPlay();
     hideCenterStatus();
@@ -4224,9 +4252,11 @@
     let parsed;
     try { parsed = new URL(url); } catch { return showToast('Некорректная ссылка', { error: true }); }
     pendingEpisodeSeek = null;   // 8.x-fix: новая загрузка сбрасывает отложенную перемотку
+    pendingSiblingResume = null; // §3.2: новая пользовательская ссылка — без чужой позиции
     currentUrl = url;
     fallbackUsed = false;  // новая ссылка — фолбэк снова доступен (§13)
     setSourceChip(url);    // Шаг 7.10: домен источника в шапке
+    preconnectStreamOrigin(url);   // §3.2: заранее греем DNS/TLS у CDN потока
     manualUrlInput.value = rawUrl;
     copyInputBtn.classList.remove('hidden');
     
@@ -4234,6 +4264,142 @@
     if (/\.m3u8$/i.test(path)) playHls(url);
     else if (/\.(mp4|webm|ogg|mkv|m4v|mov)$/i.test(path)) playMp4(url);
     else playEmbed(url);
+  }
+
+  // ============================================================
+  //  §3.1 (Этап 1): мягкие субтитры (WebVTT) для своего <video>
+  // ============================================================
+  // SRT → WebVTT: у SRT запятая в миллисекундах, у VTT — точка; нужен заголовок.
+  function srtToVtt(input) {
+    const text = String(input || '')
+      .replace(/^\uFEFF/, '')
+      .replace(/\r\n?/g, '\n');
+    if (/^WEBVTT\b/.test(text)) return text;
+    const body = text
+      .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    return 'WEBVTT\n\n' + body + '\n';
+  }
+
+  // Лучшая дорожка: поддерживаемый формат (srt/vtt) + больше скачиваний/рейтинг.
+  function pickSubtitle(list) {
+    if (!Array.isArray(list)) return null;
+    const ok = list.filter(it => it && it.SubDownloadLink &&
+      /^(srt|vtt)$/i.test(String(it.SubFormat || 'srt')));
+    if (!ok.length) return null;
+    const rank = it => (Number(it.SubDownloadsCnt) || 0)
+      + (Number(it.Score) || 0) * 10;
+    ok.sort((a, b) => rank(b) - rank(a));
+    return ok[0];
+  }
+
+  function decodeSubtitle(bytes, enc) {
+    const e = String(enc || '').toUpperCase();
+    const label = e.indexOf('1251') >= 0 ? 'windows-1251'
+      : e.indexOf('1252') >= 0 ? 'windows-1252'
+      : 'utf-8';
+    try {
+      return new TextDecoder(label).decode(bytes);
+    } catch (err) {
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+  }
+
+  async function gunzipBytes(buf) {
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error('нет DecompressionStream');
+    }
+    const stream = new Blob([buf]).stream()
+      .pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  function showSubsToggle(on) {
+    if (!subsToggleRow) return;
+    subsToggleRow.classList.toggle('hidden', !on);
+    if (subsToggle) subsToggle.checked = !!subsOn;
+  }
+
+  function removeSubtitles() {
+    if (subTrack && subTrack.parentNode) {
+      try { subTrack.parentNode.removeChild(subTrack); } catch (e) {}
+    }
+    subTrack = null;
+    if (subBlobUrl) {
+      try { URL.revokeObjectURL(subBlobUrl); } catch (e) {}
+      subBlobUrl = null;
+    }
+    subState = 'idle';
+  }
+
+  function applySubsMode() {
+    const tt = subTrack && subTrack.track;
+    if (!tt) return;
+    try { tt.mode = subsOn ? 'showing' : 'disabled'; } catch (e) {}
+  }
+
+  function attachVtt(vtt) {
+    removeSubtitles();
+    subBlobUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
+    const track = document.createElement('track');
+    track.kind = 'subtitles';
+    track.label = subLang === 'en' ? 'English' : 'Русские';
+    track.srclang = subLang;
+    track.src = subBlobUrl;
+    nativeVideo.appendChild(track);
+    subTrack = track;
+    subState = 'ready';
+    track.addEventListener('load', applySubsMode);
+    showSubsToggle(true);
+    applySubsMode();
+  }
+
+  async function loadSubtitles() {
+    if (!subImdb || !subsEligible) return;
+    const key = subImdb + '|' + subLang;
+    if (subState === 'loading' && subRequestKey === key) return;
+    subRequestKey = key;
+    if (subCache.has(key)) { attachVtt(subCache.get(key)); return; }
+    subState = 'loading';
+    const api = 'https://rest.opensubtitles.org/search/imdbid-'
+      + encodeURIComponent(subImdb) + '/sublanguageid-'
+      + (subLang === 'en' ? 'eng' : 'rus');
+    try {
+      const res = await fetch(api, {
+        headers: { 'X-User-Agent': 'TemporaryUserAgent' },
+      });
+      if (!res.ok) throw new Error('search ' + res.status);
+      const best = pickSubtitle(await res.json());
+      if (!best) { subState = 'none'; return; }
+      const dl = await fetch(best.SubDownloadLink);
+      if (!dl.ok) throw new Error('download ' + dl.status);
+      let bytes = new Uint8Array(await dl.arrayBuffer());
+      if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+        bytes = await gunzipBytes(bytes.buffer);
+      }
+      const vtt = srtToVtt(decodeSubtitle(bytes, best.SubEncoding));
+      subCache.set(key, vtt);
+      attachVtt(vtt);
+    } catch (err) {
+      subState = 'error';   // субтитры не критичны — молча живём без них
+    }
+  }
+
+  // Подбор запускаем после старта своего потока, не задерживая видео.
+  function maybeLoadSubtitles() {
+    if (!subsEligible || !subImdb) return;
+    if (playerContainer.classList.contains('embed-mode')) return;
+    if (nativeVideo.classList.contains('hidden')) return;
+    setTimeout(loadSubtitles, 0);
+  }
+
+  if (subsToggle) {
+    subsToggle.addEventListener('change', () => {
+      subsOn = subsToggle.checked;
+      saveSettings();
+      applySubsMode();
+    });
   }
 
   manualForm.addEventListener('submit', e => {
@@ -4692,6 +4858,8 @@
       wake: wakeOn,
       // Шаг 10.2: яркость (жест по левому краю).
       bright: brightness,
+      // §3.1: включены ли мягкие субтитры.
+      subs: subsOn,
     });
   }
   function restoreSettings() {
@@ -4714,6 +4882,11 @@
     if (typeof s.wake === 'boolean') { wakeOn = s.wake; wakeToggle.checked = wakeOn; }
     // Шаг 10.2: яркость (по умолчанию 100%).
     if (typeof s.bright === 'number') applyBrightness(s.bright);
+    // §3.1: мягкие субтитры (по умолчанию выключены).
+    if (typeof s.subs === 'boolean') {
+      subsOn = s.subs;
+      if (subsToggle) subsToggle.checked = subsOn;
+    }
   }
 
   // Ключ позиции/предпочтений: сериал — по id движка + сезон/серия,
@@ -5503,6 +5676,12 @@
     // 8.x-fix: если бот положил сезон/серию в сам заголовок — берём как запасной.
     if (curSeason == null && titleSeason) curSeason = titleSeason;
     if (curEpisode == null && titleEpisode) curEpisode = titleEpisode;
+    // §3.1 (Этап 1): субтитры — только фильм (без сезона/серии) + IMDb-ID.
+    subImdb = (params.get('imdb') || '').trim().replace(/^tt/i, '');
+    subLang = (params.get('sublang') || 'ru').toLowerCase() === 'en' ? 'en' : 'ru';
+    subsEligible = !!subImdb && !(curSeason > 0) && !(curEpisode > 0);
+    if (params.get('subs') === '1') subsOn = true;   // принудительно (проверка/deep-link)
+    if (!subsEligible) showSubsToggle(false);
     if (pageTitleBase) updateTitleForEpisode();
     else applyTitle('');   // 10.17: без названия всё равно показываем логотип
     if (embed) {
