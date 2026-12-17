@@ -2724,6 +2724,7 @@
   const subTracks = {};      // {code: {cues, state}}
   const subVariants = {};    // code -> выбранный вариант дорожки (иначе best)
   let subActiveLang = '';    // активная вкладка языка в панели
+  const subCooldown = {};    // code -> timestamp, до которого не дёргаем сервер
   const subCache = new Map();// imdb|code|variant -> cues (без повторного скачивания)
   let subsStyle = {          // настройки (persist): порядок языков + стиль каждого
     langs: [],               // до 3 кодов, порядок вывода
@@ -3474,7 +3475,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.40.0';
+  const PLAYER_UI_VERSION = '2.40.1';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4777,8 +4778,15 @@
     for (const code of subsStyle.langs.slice(0, SUBS_MAX)) loadSubTrack(code);
     applySubsStyle();
   }
-  async function loadSubTrack(code) {
+  async function loadSubTrack(code, force = false) {
     if (!code) return;
+    if (!force && subCooldown[code] && Date.now() < subCooldown[code]) {
+      if (!subTracks[code] || subTracks[code].state !== 'error') {
+        subTracks[code] = { cues: null, state: 'error' };
+        renderSelectedLangs();
+      }
+      return;
+    }
     const cur = subTracks[code];
     if (cur && cur.state === 'loading') return;
     subTracks[code] = { cues: null, state: 'loading' };
@@ -4796,22 +4804,20 @@
         renderSelectedLangs(); renderSubs(nativeVideo.currentTime);
         return;
       }
-      // Порядок попыток: выбранный/популярный, затем следующие варианты.
-      const ordered = [];
-      const push = (it) => {
-        if (!it) return;
-        const k = variantKey(it);
-        if (!ordered.some(x => variantKey(x) === k)) ordered.push(it);
-      };
-      push(subVariants[code] || g.best);
-      for (const entry of g.items) push(entry.item);
+      // Бережём лимит OpenSubtitles: выбранный/популярный вариант, затем один
+      // следующий. Не долбим сервер десятком запросов (иначе captcha/лимит).
+      const chosen = subVariants[code] || g.best;
+      const ordered = [chosen];
+      for (const entry of g.items) {
+        if (ordered.length >= 2) break;
+        if (variantKey(entry.item) !== variantKey(chosen)) ordered.push(entry.item);
+      }
       let lastErr = null;
-      for (const it of ordered.slice(0, 3)) {
+      for (const it of ordered) {
         try {
           const key = subImdb + '|' + code + '|' + variantKey(it);
           let cues = subCache.get(key);
           if (!cues) {
-            // Адблокеры часто рубят `/filead/` (ad). Тот же файл есть в `/file/`.
             const urls = [String(it.SubDownloadLink)];
             if (urls[0].includes('/filead/')) {
               urls.push(urls[0].replace('/filead/', '/file/'));
@@ -4819,12 +4825,15 @@
             let bytes = null;
             for (const u of urls) {
               try {
-                const dl = await fetch(u,
-                  { cache: 'no-store', credentials: 'omit' });
+                const dl = await fetch(u, {
+                  cache: 'no-store',
+                  credentials: 'omit',
+                  referrerPolicy: 'no-referrer',
+                });
                 if (!dl.ok) throw new Error('download ' + dl.status);
                 bytes = new Uint8Array(await dl.arrayBuffer());
                 break;
-              } catch (err) { /* пробуем следующий URL */ }
+              } catch (err) { /* следующий URL */ }
             }
             if (!bytes) throw new Error('download failed');
             if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
@@ -4834,6 +4843,7 @@
             if (!cues.length) throw new Error('пустой файл');
             subCache.set(key, cues);
           }
+          delete subCooldown[code];
           subVariants[code] = it;
           subTracks[code] = { cues, state: 'ready' };
           renderSelectedLangs(); applySubsStyle();
@@ -4844,6 +4854,7 @@
       }
       throw lastErr || new Error('не удалось загрузить');
     } catch (err) {
+      subCooldown[code] = Date.now() + 45000;
       subTracks[code] = { cues: null, state: 'error' };
       renderSelectedLangs(); renderSubs(nativeVideo.currentTime);
     }
@@ -5110,7 +5121,7 @@
     if (tr && tr.state === 'error') {
       const hint = document.createElement('div');
       hint.className = 'subs-lang-empty';
-      hint.textContent = 'Не удалось скачать (CORS/сеть). Проверьте блокировщик для opensubtitles.org.';
+      hint.textContent = 'Не удалось скачать. OpenSubtitles мог запросить проверку (captcha) или упереться в лимит по IP — попробуйте позже, смените сеть/VPN или выберите другую дорожку.';
       block.appendChild(hint);
       const retry = document.createElement('button');
       retry.type = 'button';
@@ -5119,7 +5130,7 @@
       retry.addEventListener('click', () => {
         delete subTracks[code];
         delete subVariants[code];
-        loadSubTrack(code);
+        loadSubTrack(code, true);
       });
       block.appendChild(retry);
     } else if (tr && tr.state === 'none') {
@@ -5157,7 +5168,7 @@
         if (!entry) return;
         subVariants[code] = entry.item;
         delete subTracks[code];
-        loadSubTrack(code);
+        loadSubTrack(code, true);
       });
       row.appendChild(lbl); row.appendChild(sel);
       block.appendChild(row);
