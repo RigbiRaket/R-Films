@@ -1060,24 +1060,86 @@
     width: 22px; height: 22px; border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.35);
     cursor: pointer; padding: 0; background: #fff;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
   }
   .subs-swatch.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(57,255,20,0.35); }
-  .subs-range-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.9em; }
-  .subs-range-row input[type="range"] { flex: 1 1 auto; accent-color: var(--accent); }
-  .subs-range-val { min-width: 3.2em; text-align: right; color: rgba(255,255,255,0.7); }
-  .subs-variant-row { align-items: flex-start; }
+  .subs-color-row input[type="color"] {
+    -webkit-appearance: none; appearance: none;
+    width: 22px; height: 22px; padding: 0;
+    border: 2px solid rgba(255,255,255,0.35); border-radius: 50%;
+    background: none; cursor: pointer; overflow: hidden;
+  }
+  .subs-color-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  .subs-color-row input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+  .subs-color-row input[type="color"]::-moz-color-swatch { border: none; border-radius: 50%; }
+
+  /* §3.1: ползунки субтитров — как полоса перемотки (тонкая дорожка + зелёная
+     заливка + круг с зелёным ореолом); единая сетка «подпись | ползунок | число». */
+  .subs-range-row {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr) 42px;
+    align-items: center;
+    gap: 8px;
+    margin-top: 7px;
+    font-size: 0.9em;
+  }
+  .subs-range-row > span:first-child {
+    min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .subs-range {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; min-width: 0; height: 4px;
+    margin: 0; border-radius: 2px; outline: none; cursor: pointer;
+    background: linear-gradient(to right,
+      var(--accent) 0%, var(--accent) var(--fill, 50%),
+      rgba(255,255,255,0.22) var(--fill, 50%),
+      rgba(255,255,255,0.22) 100%);
+  }
+  .subs-range::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-dim); cursor: pointer;
+  }
+  .subs-range::-moz-range-track {
+    height: 4px; border-radius: 2px; background: rgba(255,255,255,0.22);
+  }
+  .subs-range::-moz-range-progress {
+    height: 4px; border-radius: 2px; background: var(--accent);
+  }
+  .subs-range::-moz-range-thumb {
+    width: 14px; height: 14px; border: none; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 4px var(--accent-dim);
+    cursor: pointer;
+  }
+  .subs-range:focus-visible { box-shadow: 0 0 0 2px var(--accent-dim); }
+  .subs-range-val {
+    min-width: 0; text-align: right; white-space: nowrap;
+    color: rgba(255,255,255,0.75); font-variant-numeric: tabular-nums;
+  }
+
+  /* §3.1: выбор варианта дорожки — свой стиль вместо нативного select. */
+  .subs-variant-row { grid-template-columns: 68px minmax(0, 1fr); }
   .subs-variant {
-    flex: 1 1 auto;
-    min-width: 0;
-    max-width: 100%;
-    padding: 5px 7px;
+    width: 100%; min-width: 0;
+    padding: 6px 26px 6px 8px;
     border-radius: 7px;
     border: 1px solid rgba(255,255,255,0.18);
-    background: rgba(255,255,255,0.08);
+    background-color: rgba(255,255,255,0.08);
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23ffffff'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpolyline%20points='6%209%2012%2015%2018%209'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 12px;
     color: inherit;
     font: inherit;
     font-size: 0.88em;
     text-overflow: ellipsis;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+  }
+  .subs-variant:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-dim);
   }
   .subs-variant option { background: #1b1b1b; color: #fff; }
 
@@ -3371,7 +3433,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.39.1';
+  const PLAYER_UI_VERSION = '2.39.2';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4784,12 +4846,20 @@
     name.textContent = label;
     const input = document.createElement('input');
     input.type = 'range';
+    input.className = 'subs-range';
     input.min = String(min); input.max = String(max); input.value = String(value);
+    const syncFill = () => {
+      const span = Math.max(1, max - min);
+      input.style.setProperty('--fill',
+        Math.round(((Number(input.value) - min) / span) * 100) + '%');
+    };
+    syncFill();
     const val = document.createElement('span');
     val.className = 'subs-range-val';
     val.textContent = value + suffix;
     input.addEventListener('input', () => {
       val.textContent = input.value + suffix;
+      syncFill();
       onInput(Number(input.value));
     });
     row.appendChild(name); row.appendChild(input); row.appendChild(val);
