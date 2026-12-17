@@ -976,6 +976,96 @@
   .player-container.locked,
   .player-container.locked * { cursor: none !important; }
 
+  /* §3.1: свой слой субтитров — позиция над полосой, стиль, несколько языков. */
+  .subs-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: var(--subs-bottom, 24px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.18em;
+    padding: 0 4%;
+    pointer-events: none;
+    text-align: center;
+  }
+  .subs-layer.hidden { display: none; }
+  .player-container.embed-mode .subs-layer { display: none !important; }
+  .subs-line {
+    max-width: 92%;
+    padding: 0.08em 0.45em;
+    border-radius: 0.25em;
+    line-height: 1.25;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: rgba(0, 0, 0, var(--subs-bg, 0.6));
+    color: var(--subs-color, #fff);
+    font-size: calc(var(--subs-font-base, 20px) * var(--subs-size, 1));
+    text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 3px rgba(0,0,0,0.8);
+    font-weight: 600;
+  }
+  .subs-line[dir="rtl"] { direction: rtl; unicode-bidi: plaintext; }
+
+  /* §3.1: панель языков субтитров. */
+  .subs-hint { color: rgba(255,255,255,0.55); font-weight: 400; }
+  .subs-search {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 4px 0 6px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    color: inherit;
+    font: inherit;
+    outline: none;
+  }
+  .subs-search:focus { border-color: var(--accent); }
+  .subs-lang-list {
+    max-height: 168px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 6px;
+    scrollbar-width: thin;
+  }
+  .subs-lang-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    background: rgba(255,255,255,0.04);
+  }
+  .subs-lang-item:hover { background: rgba(255,255,255,0.1); }
+  .subs-lang-item input { accent-color: var(--accent); }
+  .subs-lang-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .subs-lang-count { color: rgba(255,255,255,0.5); font-size: 0.85em; }
+  .subs-lang-empty { color: rgba(255,255,255,0.5); padding: 6px 2px; font-size: 0.9em; }
+  .subs-selected { display: flex; flex-direction: column; gap: 8px; }
+  .subs-lang-block {
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 9px;
+    padding: 8px 10px;
+    background: rgba(255,255,255,0.03);
+  }
+  .subs-lang-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .subs-lang-head b { flex: 1 1 auto; }
+  .subs-color-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .subs-swatch {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.35);
+    cursor: pointer; padding: 0; background: #fff;
+  }
+  .subs-swatch.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(57,255,20,0.35); }
+  .subs-range-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.9em; }
+  .subs-range-row input[type="range"] { flex: 1 1 auto; accent-color: var(--accent); }
+  .subs-range-val { min-width: 3.2em; text-align: right; color: rgba(255,255,255,0.7); }
+
   /* Progress Bar */
   .progress-wrapper {
     position: relative;
@@ -1888,6 +1978,9 @@
         sandbox="allow-scripts allow-same-origin allow-forms allow-presentation allow-pointer-lock"
       ></iframe>
 
+      <!-- §3.1: свой слой субтитров (позиция над полосой, стиль, несколько языков). -->
+      <div class="subs-layer hidden" id="subsLayer" aria-live="polite"></div>
+
       <div class="loading-overlay hidden" id="loadingOverlay">
         <div class="loading-box">
           <div class="spinner"></div>
@@ -2093,6 +2186,14 @@
             <input type="range" class="volume-slider" id="volumeSlider" min="0" max="200" value="100" aria-label="Громкость" title="Громкость (выше 100% — усиление для тихих фильмов)">
             <div class="volume-tooltip" id="volumeTooltip">100%</div>
           </div>
+          <!-- §3.1: субтитры — отдельная кнопка (языки/размер/цвет). -->
+          <button class="ctrl-btn hidden" id="ccBtn" title="Субтитры (C)" aria-label="Настройки субтитров" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.5" y="5" width="19" height="14" rx="2.5"/>
+              <path d="M10 10.2a2.3 2.3 0 1 0 0 3.6"/>
+              <path d="M16 10.2a2.3 2.3 0 1 0 0 3.6"/>
+            </svg>
+          </button>
           <button class="ctrl-btn" id="settingsBtn" title="Настройки" aria-label="Настройки" aria-expanded="false" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle class="g-center" cx="12" cy="12" r="3"/>
@@ -2165,6 +2266,10 @@
           </button>
           <button class="settings-nav-btn" data-target="gesturesSection" data-title="Жесты" title="Жесты" aria-label="Жесты">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 9.5 12 4.5 17 9.5"/><polyline points="7 14.5 12 19.5 17 14.5"/><circle class="g-dot" cx="12" cy="12" r="2.3" fill="var(--accent)" stroke="none"/></svg>
+          </button>
+          <!-- §3.1: раздел субтитров (языки до 3 + настройки каждого). -->
+          <button class="settings-nav-btn hidden" data-target="subsSection" data-title="Субтитры" title="Субтитры" aria-label="Субтитры">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M10 10.2a2.3 2.3 0 1 0 0 3.6"/><path d="M16 10.2a2.3 2.3 0 1 0 0 3.6"/></svg>
           </button>
           <button class="settings-nav-btn" data-action="copy" title="Скопировать ссылку" aria-label="Скопировать ссылку">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
@@ -2305,6 +2410,18 @@
               <button type="button" id="gestureReplayBtn">Показать подсказку ещё раз</button>
             </div>
           </div>
+          <!-- §3.1: субтитры — динамический список языков (до 3) + настройки каждого. -->
+          <div class="settings-section hidden" id="subsSection">
+            <div class="settings-title">Языки субтитров <span class="subs-hint">(до 3)</span></div>
+            <input type="search" class="subs-search" id="subsLangSearch"
+                   placeholder="Поиск языка…" aria-label="Поиск языка субтитров"
+                   autocomplete="off">
+            <div class="subs-lang-list" id="subsLangList"></div>
+            <div class="subs-selected" id="subsSelected"></div>
+            <div class="settings-options">
+              <button type="button" id="subsReset">Сбросить настройки субтитров</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -2399,6 +2516,13 @@
   const nextGoBtn        = $('nextGoBtn');
   const nextCancelBtn    = $('nextCancelBtn');
   const autoNextToggle   = $('autoNextToggle');
+  const subsLayer        = $('subsLayer');
+  const ccBtn            = $('ccBtn');
+  const subsSection      = $('subsSection');
+  const subsLangSearch   = $('subsLangSearch');
+  const subsLangList     = $('subsLangList');
+  const subsSelected     = $('subsSelected');
+  const subsReset        = $('subsReset');
   const controlsEl       = $('controls');
   const progressWrapper  = $('progressWrapper');
   const seekBlockEl      = $('seekBlock');                          // 10.12
@@ -2476,16 +2600,21 @@
   let audioNames = [];  // подписи озвучек из ссылки (&audio=...)
   let fallbackUrl = '';  // запасной iframe источника (&fallback=...; §13)
   let fallbackUsed = false;  // фолбэк уже применён — не зацикливаемся
-  // §3.1 (Этап 1): мягкие субтитры (WebVTT) для своего <video>.
+  // §3.1: мягкие субтитры — свой рендер, несколько языков, стиль.
   let subImdb = '';          // IMDb-ID из &imdb= (цифры)
-  let subLang = 'ru';        // язык дорожки (ru/en)
-  let subsOn = false;        // включены ли субтитры (запоминается)
+  let subsOn = false;        // включены ли субтитры (мастер)
   let subsEligible = false;  // фильм + есть IMDb + не iframe
-  let subState = 'idle';     // idle|loading|ready|none|error
-  let subTrack = null;       // <track> элемент
-  let subBlobUrl = null;     // blob URL готового WebVTT
-  let subRequestKey = '';    // ключ последнего запроса (imdb|lang)
-  const subCache = new Map();// готовый VTT по ключу (без повторного скачивания)
+  let subIndex = null;       // {code: {count, best, name}} — доступные языки
+  let subIndexLoading = false;
+  const subTracks = {};      // {code: {cues, state}}
+  const subCache = new Map();// imdb|code -> cues (без повторного скачивания)
+  let subsStyle = {          // настройки (persist): порядок языков + стиль каждого
+    langs: [],               // до 3 кодов, порядок вывода
+    byLang: {},              // code -> {color, bg, size}
+  };
+  let subsRenderKey = '';    // чтобы не перерисовывать DOM каждый кадр
+  let subsRaf = 0;           // rAF-цикл рендера
+  let subsLayoutRaf = 0;     // rAF-цикл слежения за полосой перемотки
   let mp4Guard = null;  // U31: сторож прямого MP4 (нет метаданных → фолбэк)
   // U26: навигация серий внутри плеера (вариант D) — список серий страница
   // берёт сама у catalog-api движка (в ссылке только id тайтла и база API).
@@ -3228,7 +3357,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.38.0';
+  const PLAYER_UI_VERSION = '2.39.0';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4315,75 +4444,485 @@
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
-  function showSubsToggle(on) {
-    if (!subsToggleRow) return;
-    subsToggleRow.classList.toggle('hidden', !on);
-    if (subsToggle) subsToggle.checked = !!subsOn;
+  // ============================================================
+  //  §3.1: мягкие субтитры — свой рендер, несколько языков, стиль
+  // ============================================================
+  const SUBS_MAX = 3;
+  const SUBS_PRIORITY = ['rus', 'eng', 'ukr'];
+  const SUBS_DEFAULT_STYLE = { color: '#ffffff', bg: 0.6, size: 1.0 };
+  const SUBS_RTL = new Set(['ara', 'heb', 'fas', 'per', 'urd', 'pus', 'div',
+                            'syr', 'yid']);
+  const SUBS_SWATCHES = ['#ffffff', '#ffe066', '#7ee787', '#79c0ff', '#ff7b72'];
+  const SUBS_NAMES = {
+    rus: 'Русский', eng: 'English', ukr: 'Українська',
+    bel: 'Беларуская', kaz: 'Қазақша', ger: 'Deutsch', deu: 'Deutsch',
+    fre: 'Français', fra: 'Français', spa: 'Español', ita: 'Italiano',
+    por: 'Português', pob: 'Português (BR)', pol: 'Polski', cze: 'Čeština',
+    ces: 'Čeština', slo: 'Slovenčina', slk: 'Slovenčina', hun: 'Magyar',
+    ron: 'Română', rum: 'Română', bul: 'Български', srp: 'Српски',
+    scc: 'Српски', hrv: 'Hrvatski', bos: 'Bosanski', slv: 'Slovenščina',
+    mkd: 'Македонски', sqi: 'Shqip', gre: 'Ελληνικά', ell: 'Ελληνικά',
+    tur: 'Türkçe', ara: 'العربية', heb: 'עברית', per: 'فارسی', fas: 'فارسی',
+    urd: 'اردو', hin: 'हिन्दी', ben: 'বাংলা', tam: 'தமிழ்', tel: 'తెలుగు',
+    mal: 'മലയാളം', kan: 'ಕನ್ನಡ', mar: 'मराठी', guj: 'ગુજરાતી', pan: 'ਪੰਜਾਬੀ',
+    nep: 'नेपाली', sin: 'සිංහල', vie: 'Tiếng Việt', tha: 'ไทย',
+    ind: 'Bahasa Indonesia', may: 'Bahasa Melayu', msa: 'Bahasa Melayu',
+    tgl: 'Tagalog', fil: 'Filipino', jpn: '日本語', kor: '한국어',
+    chi: '中文', zho: '中文', cat: 'Català', glg: 'Galego', eus: 'Euskara',
+    dut: 'Nederlands', nld: 'Nederlands', swe: 'Svenska', nor: 'Norsk',
+    nob: 'Norsk (Bokmål)', dan: 'Dansk', fin: 'Suomi', ice: 'Íslenska',
+    isl: 'Íslenska', gle: 'Gaeilge', wel: 'Cymraeg', cym: 'Cymraeg',
+    lit: 'Lietuvių', lav: 'Latviešu', est: 'Eesti', afr: 'Afrikaans',
+    swa: 'Kiswahili', arm: 'Հայերեն', hye: 'Հայերեն', geo: 'ქართული',
+    kat: 'ქართული', aze: 'Azərbaycanca', khm: 'ខ្មែរ', lao: 'ລາວ',
+    bur: 'မြန်မာ', mya: 'မြန်မာ', mon: 'Монгол', uzb: 'Oʻzbekcha',
+    uz: 'Oʻzbekcha', tgk: 'Тоҷикӣ', kir: 'Кыргызча', tuk: 'Türkmençe',
+    pus: 'پښتو', div: 'ދިވެހި', syr: 'ܣܘܪܝܝܐ', yid: 'ייִדיש',
+  };
+
+  function langName(code) { return SUBS_NAMES[code] || String(code || '').toUpperCase(); }
+  function isRtl(code) { return SUBS_RTL.has(code); }
+  function subStyleFor(code) {
+    return Object.assign({}, SUBS_DEFAULT_STYLE, subsStyle.byLang[code] || {});
+  }
+  function setLangStyle(code, patch) {
+    const cur = subsStyle.byLang[code] || {};
+    subsStyle.byLang[code] = Object.assign({}, SUBS_DEFAULT_STYLE, cur, patch);
   }
 
-  function removeSubtitles() {
-    if (subTrack && subTrack.parentNode) {
-      try { subTrack.parentNode.removeChild(subTrack); } catch (e) {}
+  // ---- Парсинг WebVTT в реплики ------------------------------------------
+  function parseTs(s) {
+    const m = String(s || '').match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?/);
+    if (!m) return null;
+    const h = m[1] ? +m[1] : 0;
+    const frac = m[4] ? (m[4] + '000').slice(0, 3) : '0';
+    return h * 3600 + (+m[2]) * 60 + (+m[3]) + (+frac) / 1000;
+  }
+  function parseVtt(input) {
+    const lines = String(input || '')
+      .replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+    const cues = [];
+    let i = 0;
+    while (i < lines.length) {
+      if (lines[i].indexOf('-->') < 0) { i++; continue; }
+      const parts = lines[i].split('-->');
+      const start = parseTs(parts[0]);
+      const end = parseTs((parts[1] || '').trim().split(/\s+/)[0]);
+      i++;
+      const text = [];
+      while (i < lines.length && lines[i].trim() !== '') { text.push(lines[i]); i++; }
+      if (start != null && end != null && end > start && text.length) {
+        cues.push({ start, end, text: text.join('\n') });
+      }
     }
-    subTrack = null;
-    if (subBlobUrl) {
-      try { URL.revokeObjectURL(subBlobUrl); } catch (e) {}
-      subBlobUrl = null;
+    cues.sort((a, b) => a.start - b.start);
+    return cues;
+  }
+  function findCue(cues, t) {
+    if (!cues || !cues.length) return null;
+    let lo = 0, hi = cues.length - 1, found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (cues[mid].start <= t) { found = mid; lo = mid + 1; } else hi = mid - 1;
     }
-    subState = 'idle';
+    if (found < 0) return null;
+    for (let i = found; i >= 0 && i >= found - 4; i--) {
+      if (cues[i].start <= t && cues[i].end > t) return cues[i];
+    }
+    return null;
+  }
+  function cueHtml(text) {
+    return String(text || '')
+      .replace(/\{[^}]*\}/g, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/&lt;(\/?)(i|b|u)&gt;/gi, '<$1$2>')
+      .replace(/\n/g, '<br>');
   }
 
-  function applySubsMode() {
-    const tt = subTrack && subTrack.track;
-    if (!tt) return;
-    try { tt.mode = subsOn ? 'showing' : 'disabled'; } catch (e) {}
+  // ---- OpenSubtitles legacy ----------------------------------------------
+  async function fetchSubSearch(path) {
+    const res = await fetch('https://rest.opensubtitles.org/search/' + path, {
+      headers: { 'X-User-Agent': 'TemporaryUserAgent' },
+    });
+    if (!res.ok) throw new Error('search ' + res.status);
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  }
+  function groupByLang(items) {
+    const out = {};
+    for (const it of (items || [])) {
+      const code = it && it.SubLanguageID;
+      if (!code) continue;
+      const g = out[code] || (out[code] = { count: 0, best: null, rank: -1 });
+      g.count++;
+      if (!it.SubDownloadLink) continue;
+      if (!/^(srt|vtt)$/i.test(String(it.SubFormat || 'srt'))) continue;
+      const rank = (Number(it.SubDownloadsCnt) || 0) + (Number(it.Score) || 0) * 10;
+      if (rank > g.rank) { g.rank = rank; g.best = it; }
+    }
+    return out;
   }
 
-  function attachVtt(vtt) {
-    removeSubtitles();
-    subBlobUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-    const track = document.createElement('track');
-    track.kind = 'subtitles';
-    track.label = subLang === 'en' ? 'English' : 'Русские';
-    track.srclang = subLang;
-    track.src = subBlobUrl;
-    nativeVideo.appendChild(track);
-    subTrack = track;
-    subState = 'ready';
-    track.addEventListener('load', applySubsMode);
-    showSubsToggle(true);
-    applySubsMode();
-  }
-
-  async function loadSubtitles() {
-    if (!subImdb || !subsEligible) return;
-    const key = subImdb + '|' + subLang;
-    if (subState === 'loading' && subRequestKey === key) return;
-    subRequestKey = key;
-    if (subCache.has(key)) { attachVtt(subCache.get(key)); return; }
-    subState = 'loading';
-    const api = 'https://rest.opensubtitles.org/search/imdbid-'
-      + encodeURIComponent(subImdb) + '/sublanguageid-'
-      + (subLang === 'en' ? 'eng' : 'rus');
+  async function initSubtitleIndex() {
+    if (!subImdb || !subsEligible || subIndexLoading) return;
+    if (subIndex) { renderLangList(); return; }
+    subIndexLoading = true;
     try {
-      const res = await fetch(api, {
-        headers: { 'X-User-Agent': 'TemporaryUserAgent' },
+      const base = 'imdbid-' + encodeURIComponent(subImdb);
+      const [all, ...prio] = await Promise.all([
+        fetchSubSearch(base).catch(() => []),
+        ...SUBS_PRIORITY.map(c => fetchSubSearch(base + '/sublanguageid-' + c)
+          .catch(() => [])),
+      ]);
+      const map = groupByLang(all);
+      prio.forEach((list, i) => {
+        const g = groupByLang(list);
+        const code = SUBS_PRIORITY[i];
+        if (g[code] && g[code].best) map[code] = g[code];
       });
-      if (!res.ok) throw new Error('search ' + res.status);
-      const best = pickSubtitle(await res.json());
-      if (!best) { subState = 'none'; return; }
+      subIndex = map;
+    } catch (err) {
+      subIndex = {};
+    } finally {
+      subIndexLoading = false;
+      ensureDefaultLangs();
+      renderLangList();
+      renderSelectedLangs();
+      loadSelectedSubtitles();
+    }
+  }
+  function ensureDefaultLangs() {
+    const available = Object.keys(subIndex || {});
+    subsStyle.langs = subsStyle.langs.filter(c => available.includes(c));
+    if (!subsStyle.langs.length) {
+      const pick = SUBS_PRIORITY.find(c => available.includes(c)) || available[0];
+      if (pick) subsStyle.langs = [pick];
+    }
+  }
+  function loadSelectedSubtitles() {
+    if (!subsOn || !subsEligible) return;
+    for (const code of subsStyle.langs.slice(0, SUBS_MAX)) loadSubTrack(code);
+    applySubsStyle();
+  }
+  async function loadSubTrack(code) {
+    if (!code) return;
+    const key = subImdb + '|' + code;
+    if (subCache.has(key)) {
+      subTracks[code] = { cues: subCache.get(key), state: 'ready' };
+      renderSelectedLangs(); applySubsStyle();
+      return;
+    }
+    const cur = subTracks[code];
+    if (cur && (cur.state === 'loading' || cur.state === 'ready')) return;
+    subTracks[code] = { cues: null, state: 'loading' };
+    renderSelectedLangs();
+    try {
+      let best = subIndex && subIndex[code] && subIndex[code].best;
+      if (!best) {
+        const g = groupByLang(await fetchSubSearch(
+          'imdbid-' + encodeURIComponent(subImdb) + '/sublanguageid-' + code));
+        if (g[code]) {
+          if (subIndex) subIndex[code] = g[code];
+          best = g[code].best;
+        }
+      }
+      if (!best) { subTracks[code] = { cues: null, state: 'none' }; renderSelectedLangs(); return; }
       const dl = await fetch(best.SubDownloadLink);
       if (!dl.ok) throw new Error('download ' + dl.status);
       let bytes = new Uint8Array(await dl.arrayBuffer());
       if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
         bytes = await gunzipBytes(bytes.buffer);
       }
-      const vtt = srtToVtt(decodeSubtitle(bytes, best.SubEncoding));
-      subCache.set(key, vtt);
-      attachVtt(vtt);
+      const cues = parseVtt(srtToVtt(decodeSubtitle(bytes, best.SubEncoding)));
+      subCache.set(key, cues);
+      subTracks[code] = { cues, state: 'ready' };
+      renderSelectedLangs();
+      applySubsStyle();
     } catch (err) {
-      subState = 'error';   // субтитры не критичны — молча живём без них
+      subTracks[code] = { cues: null, state: 'error' };
+      renderSelectedLangs();
     }
+  }
+
+  // ---- Рендер и позиция --------------------------------------------------
+  function subFontBase() {
+    const h = playerContainer.clientHeight || 0;
+    return Math.max(14, Math.min(46, Math.round(h * 0.045)));
+  }
+  function subsControlsShown() {
+    return playerContainer.classList.contains('controls-visible')
+      || playerContainer.classList.contains('paused')
+      || playerContainer.classList.contains('peek');
+  }
+  function layoutSubs() {
+    if (!subsLayer) return;
+    if (playerContainer.classList.contains('embed-mode')) {
+      subsLayer.classList.add('hidden');
+      return;
+    }
+    const cont = playerContainer.getBoundingClientRect();
+    if (!cont.height) return;
+    let bottom;
+    if (subsControlsShown() && seekBlockEl) {
+      bottom = Math.max(8, cont.bottom - seekBlockEl.getBoundingClientRect().top + 8);
+    } else {
+      bottom = Math.max(8, Math.round(cont.height * 0.06));
+    }
+    subsLayer.style.setProperty('--subs-bottom', Math.round(bottom) + 'px');
+    subsLayer.style.setProperty('--subs-font-base', subFontBase() + 'px');
+  }
+  function scheduleSubsLayout() {
+    if (subsLayoutRaf) cancelAnimationFrame(subsLayoutRaf);
+    const until = performance.now() + 400;
+    const tick = () => {
+      layoutSubs();
+      subsLayoutRaf = performance.now() < until
+        ? requestAnimationFrame(tick) : 0;
+    };
+    subsLayoutRaf = requestAnimationFrame(tick);
+  }
+  function activeSubLines(time) {
+    const out = [];
+    for (const code of subsStyle.langs) {
+      const tr = subTracks[code];
+      if (!tr || !tr.cues || !tr.cues.length) continue;
+      const cue = findCue(tr.cues, time);
+      if (cue) out.push({ code, text: cue.text, start: cue.start });
+    }
+    return out;
+  }
+  function renderSubs(time) {
+    if (!subsLayer) return;
+    const on = subsOn && subsEligible && subsStyle.langs.length;
+    const t = Number.isFinite(time) ? time : (nativeVideo.currentTime || 0);
+    const lines = on ? activeSubLines(t) : [];
+    const key = lines.map(l => l.code + '@' + l.start).join('|');
+    if (key === subsRenderKey) return;
+    subsRenderKey = key;
+    if (!lines.length) { subsLayer.innerHTML = ''; subsLayer.classList.add('hidden'); return; }
+    subsLayer.classList.remove('hidden');
+    subsLayer.innerHTML = '';
+    for (const line of lines) {
+      const st = subStyleFor(line.code);
+      const el = document.createElement('div');
+      el.className = 'subs-line';
+      el.setAttribute('dir', isRtl(line.code) ? 'rtl' : 'ltr');
+      el.style.setProperty('--subs-color', st.color);
+      el.style.setProperty('--subs-bg', String(st.bg));
+      el.style.setProperty('--subs-size', String(st.size));
+      el.innerHTML = cueHtml(line.text);
+      subsLayer.appendChild(el);
+    }
+  }
+  function subsTick() {
+    subsRaf = 0;
+    if (!subsOn || !subsEligible) return;
+    renderSubs(nativeVideo.currentTime);
+    if (!nativeVideo.paused && !nativeVideo.ended) {
+      subsRaf = requestAnimationFrame(subsTick);
+    }
+  }
+  function startSubsRender() {
+    if (!subsRaf) subsRaf = requestAnimationFrame(subsTick);
+  }
+  function stopSubsRender() {
+    if (subsRaf) cancelAnimationFrame(subsRaf);
+    subsRaf = 0;
+  }
+
+  function removeSubtitles() {
+    for (const code of Object.keys(subTracks)) delete subTracks[code];
+    if (subsLayer) { subsLayer.innerHTML = ''; subsLayer.classList.add('hidden'); }
+    subsRenderKey = '';
+    stopSubsRender();
+  }
+  function updateSubsVisibility() {
+    const embed = playerContainer.classList.contains('embed-mode');
+    if (ccBtn) ccBtn.classList.toggle('hidden', embed || !subsEligible);
+    if (embed && subsLayer) subsLayer.classList.add('hidden');
+  }
+  function showSubsToggle(on) {
+    if (subsToggleRow) {
+      subsToggleRow.classList.toggle('hidden', !on);
+      if (subsToggle) subsToggle.checked = !!subsOn;
+    }
+    if (subsSection) subsSection.classList.toggle('hidden', !on);
+    const nav = settingsGrid && settingsGrid
+      .querySelector('.settings-nav-btn[data-target="subsSection"]');
+    if (nav) nav.classList.toggle('hidden', !on);
+    updateSubsVisibility();
+  }
+
+  // ---- Панель языков/настроек --------------------------------------------
+  function makeRangeRow(label, min, max, value, suffix, onInput) {
+    const row = document.createElement('label');
+    row.className = 'subs-range-row';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = String(min); input.max = String(max); input.value = String(value);
+    const val = document.createElement('span');
+    val.className = 'subs-range-val';
+    val.textContent = value + suffix;
+    input.addEventListener('input', () => {
+      val.textContent = input.value + suffix;
+      onInput(Number(input.value));
+    });
+    row.appendChild(name); row.appendChild(input); row.appendChild(val);
+    return row;
+  }
+  function renderLangList() {
+    if (!subsLangList) return;
+    const q = ((subsLangSearch && subsLangSearch.value) || '').trim().toLowerCase();
+    const codes = Object.keys(subIndex || {});
+    const rank = c => SUBS_PRIORITY.indexOf(c) < 0
+      ? SUBS_PRIORITY.length : SUBS_PRIORITY.indexOf(c);
+    codes.sort((a, b) => {
+      const ra = rank(a), rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      const ca = (subIndex[a] && subIndex[a].count) || 0;
+      const cb = (subIndex[b] && subIndex[b].count) || 0;
+      if (ca !== cb) return cb - ca;
+      return langName(a).localeCompare(langName(b), 'ru');
+    });
+    const shown = codes.filter(c => !q || langName(c).toLowerCase().includes(q)
+      || c.toLowerCase().includes(q));
+    subsLangList.innerHTML = '';
+    if (!shown.length) {
+      const empty = document.createElement('div');
+      empty.className = 'subs-lang-empty';
+      empty.textContent = subIndexLoading ? 'Ищем языки…'
+        : (codes.length ? 'Ничего не найдено' : 'Языки не найдены');
+      subsLangList.appendChild(empty);
+      return;
+    }
+    for (const code of shown) {
+      const item = document.createElement('label');
+      item.className = 'subs-lang-item';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = subsStyle.langs.includes(code);
+      cb.addEventListener('change', () => {
+        if (!setSubsLang(code, cb.checked)) cb.checked = false;
+      });
+      const name = document.createElement('span');
+      name.className = 'subs-lang-name';
+      name.textContent = langName(code);
+      const cnt = document.createElement('span');
+      cnt.className = 'subs-lang-count';
+      cnt.textContent = (subIndex[code] && subIndex[code].count)
+        ? String(subIndex[code].count) : '';
+      item.appendChild(cb); item.appendChild(name); item.appendChild(cnt);
+      subsLangList.appendChild(item);
+    }
+  }
+  function renderSelectedLangs() {
+    if (!subsSelected) return;
+    subsSelected.innerHTML = '';
+    if (!subsStyle.langs.length) {
+      const empty = document.createElement('div');
+      empty.className = 'subs-lang-empty';
+      empty.textContent = 'Выбери язык выше';
+      subsSelected.appendChild(empty);
+      return;
+    }
+    for (const code of subsStyle.langs) {
+      const st = subStyleFor(code);
+      const block = document.createElement('div');
+      block.className = 'subs-lang-block';
+      const head = document.createElement('div');
+      head.className = 'subs-lang-head';
+      const b = document.createElement('b');
+      b.textContent = langName(code);
+      const state = document.createElement('span');
+      state.className = 'subs-lang-count';
+      const tr = subTracks[code];
+      state.textContent = tr && tr.state === 'loading' ? 'загрузка…'
+        : tr && tr.state === 'none' ? 'нет дорожки'
+        : tr && tr.state === 'error' ? 'ошибка' : '';
+      head.appendChild(b); head.appendChild(state);
+      block.appendChild(head);
+
+      const colors = document.createElement('div');
+      colors.className = 'subs-color-row';
+      for (const color of SUBS_SWATCHES) {
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'subs-swatch' + (st.color.toLowerCase() === color ? ' active' : '');
+        sw.style.background = color;
+        sw.title = color;
+        sw.addEventListener('click', () => {
+          setLangStyle(code, { color });
+          saveSettings(); renderSelectedLangs(); applySubsStyle();
+        });
+        colors.appendChild(sw);
+      }
+      const custom = document.createElement('input');
+      custom.type = 'color';
+      custom.value = st.color;
+      custom.title = 'Свой цвет';
+      custom.addEventListener('input', () => {
+        setLangStyle(code, { color: custom.value });
+        saveSettings(); applySubsStyle();
+      });
+      colors.appendChild(custom);
+      block.appendChild(colors);
+
+      block.appendChild(makeRangeRow('Подложка', 0, 100, Math.round(st.bg * 100),
+        '%', v => { setLangStyle(code, { bg: v / 100 }); saveSettings(); applySubsStyle(); }));
+      block.appendChild(makeRangeRow('Размер', 70, 180, Math.round(st.size * 100),
+        '%', v => { setLangStyle(code, { size: v / 100 }); saveSettings(); applySubsStyle(); }));
+      subsSelected.appendChild(block);
+    }
+  }
+  function applySubsStyle() {
+    subsRenderKey = '';
+    renderSubs(nativeVideo.currentTime);
+  }
+  function setSubsLang(code, on) {
+    let langs = subsStyle.langs.filter(c => c !== code);
+    if (on) {
+      if (langs.length >= SUBS_MAX) {
+        showToast('Можно выбрать не больше ' + SUBS_MAX + ' языков', { error: true });
+        return false;
+      }
+      langs.push(code);
+    }
+    subsStyle.langs = langs;
+    if (on) {
+      subsOn = true;
+      if (subsToggle) subsToggle.checked = true;
+      loadSubTrack(code).then(() => {
+        if (subTracks[code] && subTracks[code].state === 'none') {
+          showToast(langName(code) + ': субтитров нет', { error: true });
+          setSubsLang(code, false);
+        }
+      });
+    }
+    saveSettings();
+    renderLangList();
+    renderSelectedLangs();
+    applySubsStyle();
+    return true;
+  }
+  function resetSubsStyle() {
+    subsStyle = { langs: [], byLang: {} };
+    ensureDefaultLangs();
+    saveSettings();
+    renderLangList();
+    renderSelectedLangs();
+    loadSelectedSubtitles();
+    applySubsStyle();
+  }
+  function openSubsSettings() {
+    if (!subsEligible) return;
+    if (subsSection) subsSection.classList.remove('hidden');
+    toggleSettings(true);
+    const btn = settingsGrid && settingsGrid
+      .querySelector('.settings-nav-btn[data-target="subsSection"]');
+    if (btn) { btn.classList.remove('hidden'); openSettingsSection(subsSection, btn); }
+    initSubtitleIndex();
   }
 
   // Подбор запускаем после старта своего потока, не задерживая видео.
@@ -4391,16 +4930,34 @@
     if (!subsEligible || !subImdb) return;
     if (playerContainer.classList.contains('embed-mode')) return;
     if (nativeVideo.classList.contains('hidden')) return;
-    setTimeout(loadSubtitles, 0);
+    showSubsToggle(true);
+    scheduleSubsLayout();
+    if (subsOn) initSubtitleIndex();
   }
 
   if (subsToggle) {
     subsToggle.addEventListener('change', () => {
       subsOn = subsToggle.checked;
       saveSettings();
-      applySubsMode();
+      if (subsOn) { initSubtitleIndex(); startSubsRender(); }
+      else { renderSubs(nativeVideo.currentTime); }
     });
   }
+  if (ccBtn) ccBtn.addEventListener('click', e => { e.stopPropagation(); openSubsSettings(); });
+  if (subsLangSearch) subsLangSearch.addEventListener('input', renderLangList);
+  if (subsReset) subsReset.addEventListener('click', resetSubsStyle);
+  nativeVideo.addEventListener('timeupdate', () => renderSubs(nativeVideo.currentTime));
+  nativeVideo.addEventListener('seeked', () => renderSubs(nativeVideo.currentTime));
+  nativeVideo.addEventListener('play', startSubsRender);
+  nativeVideo.addEventListener('pause', () => { stopSubsRender(); renderSubs(nativeVideo.currentTime); });
+  nativeVideo.addEventListener('ended', () => { stopSubsRender(); renderSubs(nativeVideo.currentTime); });
+  nativeVideo.addEventListener('loadedmetadata', scheduleSubsLayout);
+  window.addEventListener('resize', scheduleSubsLayout);
+  document.addEventListener('fullscreenchange', scheduleSubsLayout);
+  try {
+    new MutationObserver(() => { scheduleSubsLayout(); updateSubsVisibility(); })
+      .observe(playerContainer, { attributes: true, attributeFilter: ['class'] });
+  } catch (e) {}
 
   manualForm.addEventListener('submit', e => {
     e.preventDefault();
@@ -4860,6 +5417,8 @@
       bright: brightness,
       // §3.1: включены ли мягкие субтитры.
       subs: subsOn,
+      // §3.1: языки/цвет/подложка/размер (на каждый язык).
+      subsStyle: subsStyle,
     });
   }
   function restoreSettings() {
@@ -4886,6 +5445,15 @@
     if (typeof s.subs === 'boolean') {
       subsOn = s.subs;
       if (subsToggle) subsToggle.checked = subsOn;
+    }
+    // §3.1: языки и стиль субтитров.
+    if (s.subsStyle && typeof s.subsStyle === 'object') {
+      if (Array.isArray(s.subsStyle.langs)) {
+        subsStyle.langs = s.subsStyle.langs.slice(0, SUBS_MAX);
+      }
+      if (s.subsStyle.byLang && typeof s.subsStyle.byLang === 'object') {
+        subsStyle.byLang = s.subsStyle.byLang;
+      }
     }
   }
 
@@ -5676,12 +6244,19 @@
     // 8.x-fix: если бот положил сезон/серию в сам заголовок — берём как запасной.
     if (curSeason == null && titleSeason) curSeason = titleSeason;
     if (curEpisode == null && titleEpisode) curEpisode = titleEpisode;
-    // §3.1 (Этап 1): субтитры — только фильм (без сезона/серии) + IMDb-ID.
+    // §3.1: субтитры — только фильм (без сезона/серии) + IMDb-ID.
     subImdb = (params.get('imdb') || '').trim().replace(/^tt/i, '');
-    subLang = (params.get('sublang') || 'ru').toLowerCase() === 'en' ? 'en' : 'ru';
     subsEligible = !!subImdb && !(curSeason > 0) && !(curEpisode > 0);
+    const subLangParam = (params.get('sublang') || '').trim();
+    if (subLangParam) {
+      const map = { ru: 'rus', en: 'eng', ukr: 'ukr' };
+      subsStyle.langs = subLangParam.split(',')
+        .map(s => { const c = s.trim().toLowerCase(); return map[c] || c; })
+        .filter(Boolean).slice(0, SUBS_MAX);
+    }
     if (params.get('subs') === '1') subsOn = true;   // принудительно (проверка/deep-link)
     if (!subsEligible) showSubsToggle(false);
+    else updateSubsVisibility();
     if (pageTitleBase) updateTitleForEpisode();
     else applyTitle('');   // 10.17: без названия всё равно показываем логотип
     if (embed) {
