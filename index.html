@@ -3476,7 +3476,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.39.3';
+  const PLAYER_UI_VERSION = '2.39.4';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4796,10 +4796,22 @@
           const key = subImdb + '|' + code + '|' + variantKey(it);
           let cues = subCache.get(key);
           if (!cues) {
-            const dl = await fetch(it.SubDownloadLink,
-              { cache: 'no-store', credentials: 'omit' });
-            if (!dl.ok) throw new Error('download ' + dl.status);
-            let bytes = new Uint8Array(await dl.arrayBuffer());
+            // Адблокеры часто рубят `/filead/` (ad). Тот же файл есть в `/file/`.
+            const urls = [String(it.SubDownloadLink)];
+            if (urls[0].includes('/filead/')) {
+              urls.push(urls[0].replace('/filead/', '/file/'));
+            }
+            let bytes = null;
+            for (const u of urls) {
+              try {
+                const dl = await fetch(u,
+                  { cache: 'no-store', credentials: 'omit' });
+                if (!dl.ok) throw new Error('download ' + dl.status);
+                bytes = new Uint8Array(await dl.arrayBuffer());
+                break;
+              } catch (err) { /* пробуем следующий URL */ }
+            }
+            if (!bytes) throw new Error('download failed');
             if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
               bytes = await gunzipBytes(bytes.buffer);
             }
@@ -5075,22 +5087,16 @@
       ? subActiveLang : subsStyle.langs[0];
     subActiveLang = code;
     const st = subStyleFor(code);
+    const tr = subTracks[code];
     const block = document.createElement('div');
     block.className = 'subs-lang-block';
-    const head = document.createElement('div');
-    head.className = 'subs-lang-head';
-    const b = document.createElement('b');
-    b.textContent = langName(code);
-    const state = document.createElement('span');
-    state.className = 'subs-lang-count';
-    const tr = subTracks[code];
-    state.textContent = tr && tr.state === 'loading' ? 'загрузка…'
-      : tr && tr.state === 'none' ? 'нет дорожки'
-      : tr && tr.state === 'error' ? 'ошибка' : '';
-    head.appendChild(b); head.appendChild(state);
-    block.appendChild(head);
 
+    // Название языка уже во вкладке — здесь сразу настройки.
     if (tr && tr.state === 'error') {
+      const hint = document.createElement('div');
+      hint.className = 'subs-lang-empty';
+      hint.textContent = 'Не удалось скачать (CORS/сеть). Проверьте блокировщик для opensubtitles.org.';
+      block.appendChild(hint);
       const retry = document.createElement('button');
       retry.type = 'button';
       retry.className = 'subs-retry';
@@ -5101,6 +5107,11 @@
         loadSubTrack(code);
       });
       block.appendChild(retry);
+    } else if (tr && tr.state === 'none') {
+      const hint = document.createElement('div');
+      hint.className = 'subs-lang-empty';
+      hint.textContent = 'Для этого языка дорожки нет.';
+      block.appendChild(hint);
     }
 
     // §3.1: выбор конкретного варианта дорожки (по умолчанию — самый популярный).
