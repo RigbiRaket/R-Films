@@ -1017,8 +1017,8 @@
   .subs-search {
     width: 100%;
     box-sizing: border-box;
-    margin: 0 0 2px;
-    padding: 2px 7px;
+    margin: 3px 0 4px;
+    padding: 6px 9px;
     border-radius: 8px;
     border: 1px solid rgba(255,255,255,0.18);
     background: rgba(255,255,255,0.08);
@@ -1028,7 +1028,7 @@
   }
   .subs-search:focus { border-color: var(--accent); }
   .subs-lang-list {
-    max-height: 120px;
+    max-height: 140px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -1050,11 +1050,11 @@
   .subs-lang-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .subs-lang-count { color: rgba(255,255,255,0.5); font-size: 0.85em; }
   .subs-lang-empty { color: rgba(255,255,255,0.5); padding: 6px 2px; font-size: 0.9em; }
-  .subs-tabs { display: flex; gap: 6px; margin: 0 0 1px; }
+  .subs-tabs { display: flex; gap: 6px; margin: 4px 0 5px; }
   .subs-tab {
     flex: 1 1 0; min-width: 0;
     display: flex; align-items: center; justify-content: center; gap: 4px;
-    padding: 2px 8px;
+    padding: 5px 8px;
     border-radius: 8px;
     border: 1px solid rgba(255,255,255,0.16);
     background: rgba(255,255,255,0.05);
@@ -1091,19 +1091,19 @@
     font: inherit; font-size: 0.88em; cursor: pointer;
   }
   .subs-retry:hover { border-color: var(--accent); color: var(--accent); }
-  .subs-selected { display: flex; flex-direction: column; gap: 4px; }
+  .subs-selected { display: flex; flex-direction: column; gap: 6px; }
   .subs-lang-block {
     border: 1px solid rgba(255,255,255,0.12);
     border-radius: 9px;
-    padding: 2px 6px;
+    padding: 6px 8px;
     background: rgba(255,255,255,0.03);
   }
   .subs-lang-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .subs-lang-head b { flex: 1 1 auto; }
-  .subs-color-row { display: flex; align-items: center; gap: 4px;
+  .subs-color-row { display: flex; align-items: center; gap: 5px;
     flex-wrap: wrap; justify-content: space-between; }
   .subs-swatch {
-    width: 16px; height: 16px; border-radius: 50%;
+    width: 20px; height: 20px; border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.35);
     cursor: pointer; padding: 0; background: #fff;
     box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
@@ -1111,14 +1111,14 @@
   .subs-swatch.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(57,255,20,0.35); }
   .subs-color-pick {
     position: relative;
-    width: 16px; height: 16px; border-radius: 50%;
+    width: 20px; height: 20px; border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.35);
     background: conic-gradient(#ff5f5f, #ffd45f, #7ee787, #79c0ff, #c98bff, #ff5f5f);
     box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
     cursor: pointer; overflow: hidden; flex: 0 0 auto;
   }
   .subs-color-pick .dot {
-    position: absolute; inset: 3px; border-radius: 50%;
+    position: absolute; inset: 4px; border-radius: 50%;
     background: #fff; border: 1px solid rgba(0,0,0,0.35);
     pointer-events: none;
   }
@@ -1135,9 +1135,9 @@
     grid-template-columns: 68px minmax(0, 1fr) 42px;
     align-items: center;
     gap: 8px;
-    margin-top: 0;
-    font-size: 0.85em;
-    line-height: 1.15;
+    margin-top: 4px;
+    font-size: 0.9em;
+    line-height: 1.2;
   }
   .subs-range-row > span:first-child {
     min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1174,11 +1174,11 @@
   }
 
   /* §3.1: выбор варианта дорожки — свой стиль вместо нативного select. */
-  .subs-variant-row { grid-template-columns: 68px minmax(0, 1fr); margin-top: 0; margin-bottom: 3px; }
+  .subs-variant-row { grid-template-columns: 68px minmax(0, 1fr); margin-top: 0; margin-bottom: 6px; }
   .subs-variant {
     box-sizing: border-box;
     width: 100%; min-width: 0;
-    padding: 2px 22px 2px 6px;
+    padding: 5px 24px 5px 8px;
     border-radius: 7px;
     border: 1px solid rgba(255,255,255,0.18);
     background-color: rgba(255,255,255,0.08);
@@ -1188,7 +1188,7 @@
     background-size: 12px;
     color: inherit;
     font: inherit;
-    font-size: 0.85em;
+    font-size: 0.9em;
     text-overflow: ellipsis;
     -webkit-appearance: none;
     appearance: none;
@@ -3492,7 +3492,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.44.0';
+  const PLAYER_UI_VERSION = '2.44.1';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4826,6 +4826,29 @@
     if (!it) return '';
     return [it.SubFileName || '', it.SubFormat || '', it.SubEncoding || ''].join('|');
   }
+  // §3.1: кэш скачанных дорожек (localStorage, 24 ч) — перезагрузка не дёргает
+  // OpenSubtitles повторно (меньше шанс captcha/лимита, быстрее).
+  const SUB_LS_PREFIX = 'subs.v1|';
+  const SUB_LS_TTL = 24 * 3600 * 1000;
+  function subLsGet(key) {
+    try {
+      const raw = localStorage.getItem(SUB_LS_PREFIX + key);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || !Array.isArray(obj.cues)) return null;
+      if (typeof obj.t === 'number' && Date.now() - obj.t > SUB_LS_TTL) {
+        localStorage.removeItem(SUB_LS_PREFIX + key);
+        return null;
+      }
+      return obj.cues;
+    } catch (err) { return null; }
+  }
+  function subLsSet(key, cues) {
+    try {
+      localStorage.setItem(SUB_LS_PREFIX + key,
+        JSON.stringify({ t: Date.now(), cues }));
+    } catch (err) { /* квота/приватный режим — не критично */ }
+  }
 
   function subSearchBase() {
     // Канонический порядок сериала (иначе сервер редиректит, а редирект
@@ -4991,24 +5014,24 @@
         renderSelectedLangs(); renderSubs(nativeVideo.currentTime);
         return;
       }
-      // Бережём лимит OpenSubtitles: выбранный/популярный вариант, затем один
-      // следующий. Не долбим сервер десятком запросов (иначе captcha/лимит).
+      // Бережём лимит OpenSubtitles: только выбранный/популярный вариант и
+      // сначала прямой `/file/` (без «ad»), потом `/filead/`. Меньше запросов —
+      // меньше шанс captcha/лимита.
       const chosen = subVariants[code] || g.best;
       const ordered = [chosen];
-      for (const entry of g.items) {
-        if (ordered.length >= 2) break;
-        if (variantKey(entry.item) !== variantKey(chosen)) ordered.push(entry.item);
-      }
       let lastErr = null;
       for (const it of ordered) {
         try {
           const key = subImdb + '|' + code + '|' + variantKey(it);
-          let cues = subCache.get(key);
+          let cues = subCache.get(key) || subLsGet(key);
+          if (cues) subCache.set(key, cues);
           if (!cues) {
-            const urls = [String(it.SubDownloadLink)];
-            if (urls[0].includes('/filead/')) {
-              urls.push(urls[0].replace('/filead/', '/file/'));
+            const urls = [];
+            const link = String(it.SubDownloadLink);
+            if (link.includes('/filead/')) {
+              urls.push(link.replace('/filead/', '/file/'));
             }
+            urls.push(link);
             let bytes = null;
             for (const u of urls) {
               try {
@@ -5032,7 +5055,7 @@
             else if (fmt === 'vtt') cues = parseVtt(decoded);
             else cues = parseVtt(srtToVtt(decoded));
             if (!cues.length) throw new Error('пустой файл');
-            subCache.set(key, cues);
+            subCache.set(key, cues); subLsSet(key, cues);
           }
           delete subCooldown[code];
           subVariants[code] = it;
