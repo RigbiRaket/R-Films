@@ -1095,30 +1095,30 @@
   .subs-lang-block {
     border: 1px solid rgba(255,255,255,0.12);
     border-radius: 9px;
-    padding: 6px 8px;
+    padding: 7px 9px;
     background: rgba(255,255,255,0.03);
   }
   .subs-lang-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .subs-lang-head b { flex: 1 1 auto; }
   .subs-color-row { display: flex; align-items: center; gap: 5px;
-    flex-wrap: wrap; justify-content: space-between; }
+    flex: 0 0 auto; flex-wrap: nowrap; }
   .subs-swatch {
-    width: 20px; height: 20px; border-radius: 50%;
+    width: 18px; height: 18px; border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.35);
     cursor: pointer; padding: 0; background: #fff;
-    box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.35); flex: 0 0 auto;
   }
   .subs-swatch.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(57,255,20,0.35); }
   .subs-color-pick {
     position: relative;
-    width: 20px; height: 20px; border-radius: 50%;
+    width: 18px; height: 18px; border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.35);
     background: conic-gradient(#ff5f5f, #ffd45f, #7ee787, #79c0ff, #c98bff, #ff5f5f);
     box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
     cursor: pointer; overflow: hidden; flex: 0 0 auto;
   }
   .subs-color-pick .dot {
-    position: absolute; inset: 4px; border-radius: 50%;
+    position: absolute; inset: 3px; border-radius: 50%;
     background: #fff; border: 1px solid rgba(0,0,0,0.35);
     pointer-events: none;
   }
@@ -1173,12 +1173,13 @@
     color: rgba(255,255,255,0.75); font-variant-numeric: tabular-nums;
   }
 
-  /* §3.1: выбор варианта дорожки — свой стиль вместо нативного select. */
-  .subs-variant-row { grid-template-columns: 68px minmax(0, 1fr); margin-top: 0; margin-bottom: 6px; }
+  /* §3.1: выбор варианта дорожки + цвета в одной строке (без подписи). */
+  .subs-variant-row { display: flex; align-items: center; gap: 8px; margin: 0 0 7px; }
   .subs-variant {
     box-sizing: border-box;
-    width: 100%; min-width: 0;
-    padding: 5px 24px 5px 8px;
+    flex: 1 1 0;
+    width: auto; min-width: 0;
+    padding: 6px 24px 6px 9px;
     border-radius: 7px;
     border: 1px solid rgba(255,255,255,0.18);
     background-color: rgba(255,255,255,0.08);
@@ -2742,6 +2743,7 @@
   const subVariants = {};    // code -> выбранный вариант дорожки (иначе best)
   let subActiveLang = '';    // активная вкладка языка в панели
   const subCooldown = {};    // code -> timestamp, до которого не дёргаем сервер
+  let subDirectBlockedUntil = 0; // captcha/HTML прямого dl — не дёргаем 10 мин
   const subCache = new Map();// imdb|code|variant -> cues (без повторного скачивания)
   let subsStyle = {          // настройки (persist): порядок языков + стиль каждого
     langs: [],               // до 3 кодов, порядок вывода
@@ -3492,7 +3494,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.44.2';
+  const PLAYER_UI_VERSION = '2.44.3';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4620,8 +4622,6 @@
   const SUBS_DEFAULT_STYLE = { color: '#ffffff', bg: 0.6, size: 1.0 };
   const SUBS_RTL = new Set(['ara', 'heb', 'fas', 'per', 'urd', 'pus', 'div',
                             'syr', 'yid']);
-  const SUBS_SWATCHES = ['#ffffff', '#ffe066', '#7ee787', '#79c0ff', '#ff7b72',
-                         '#c98bff', '#ffa94d'];
   const SUBS_DEFAULT_COLORS = ['#ffffff', '#ffe066', '#7ee787'];
   const SUBS_NAMES = {
     rus: 'Русский', eng: 'English', ukr: 'Українська',
@@ -5007,26 +5007,26 @@
     if (!id) return '';
     return subSeries ? id + ':' + subSeason + ':' + subEpisode : id;
   }
-  async function fetchStremioSubs() {
+  function fetchStremioSubs() {
     const key = stremioSubsKey();
-    if (!key) return [];
-    if (Object.prototype.hasOwnProperty.call(stremioSubsCache, key)) {
-      return stremioSubsCache[key];
-    }
+    if (!key) return Promise.resolve([]);
+    if (stremioSubsCache[key]) return stremioSubsCache[key];
     const kind = subSeries ? 'series' : 'movie';
     const url = 'https://opensubtitles-v3.strem.io/subtitles/' + kind
       + '/' + key + '.json';
-    try {
-      const res = await fetch(url, { credentials: 'omit', cache: 'no-store' });
-      if (!res.ok) throw new Error('stremio ' + res.status);
-      const data = await res.json();
-      const list = (data && Array.isArray(data.subtitles))
-        ? data.subtitles : [];
-      stremioSubsCache[key] = list;
-      return list;
-    } catch (err) {
-      return [];
-    }
+    const p = fetch(url, { credentials: 'omit', cache: 'no-store' })
+      .then(res => {
+        if (!res.ok) throw new Error('stremio ' + res.status);
+        return res.json();
+      })
+      .then(data => (data && Array.isArray(data.subtitles))
+        ? data.subtitles : [])
+      .catch(err => {
+        delete stremioSubsCache[key];
+        return [];
+      });
+    stremioSubsCache[key] = p;
+    return p;
   }
   async function downloadSubStremio(code) {
     const list = await fetchStremioSubs();
@@ -5059,6 +5059,7 @@
     }
     urls.push(link);
     let lastErr = null;
+    let blocked = false;
     for (const u of urls) {
       try {
         const dl = await fetch(u, {
@@ -5067,7 +5068,9 @@
           referrerPolicy: 'no-referrer',
         });
         if (!dl.ok) throw new Error('download ' + dl.status);
-        if (/captcha/i.test(String(dl.url || ''))) throw new Error('captcha');
+        if (/captcha/i.test(String(dl.url || ''))) {
+          blocked = true; throw new Error('captcha');
+        }
         let bytes = new Uint8Array(await dl.arrayBuffer());
         if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
           bytes = await gunzipBytes(bytes.buffer);
@@ -5075,7 +5078,7 @@
         const head = new TextDecoder('utf-8')
           .decode(bytes.slice(0, 300)).trim().toLowerCase();
         if (head.indexOf('<!doctype') === 0 || head.indexOf('<html') === 0) {
-          throw new Error('html вместо субтитров');
+          blocked = true; throw new Error('html вместо субтитров');
         }
         const fmt = String(it.SubFormat || 'srt').toLowerCase();
         const decoded = decodeSubtitle(bytes, it.SubEncoding);
@@ -5087,8 +5090,13 @@
         return cues;
       } catch (err) {
         lastErr = err;
+        if (blocked) break;
+        // Сетевая/CORS-ошибка (в т.ч. редирект на captcha): второй URL с того
+        // же хоста не поможет — не тратим время и сразу уходим в запасной.
+        if (err && err.name === 'TypeError') { blocked = true; break; }
       }
     }
+    if (blocked) subDirectBlockedUntil = Date.now() + 10 * 60 * 1000;
     throw lastErr || new Error('download failed');
   }
   async function loadSubTrack(code, force = false) {
@@ -5101,7 +5109,24 @@
       return;
     }
     const cur = subTracks[code];
-    if (cur && cur.state === 'loading') return;
+    if (!force && cur && (cur.state === 'loading' || cur.state === 'ready')) {
+      return;
+    }
+    const cacheBase = subImdb + '|' + code + '|'
+      + (subSeries ? subSeason + '|' + subEpisode + '|' : '');
+    const fbKey = cacheBase + 'stremio';
+    // Быстрый путь: запасная дорожка уже в кэше (после перезагрузки) —
+    // показываем сразу, не дожидаясь поиска и не дёргая captcha.
+    if (!force && !subVariants[code]) {
+      const fast = subCache.get(fbKey) || subLsGet(fbKey);
+      if (fast && fast.length) {
+        subCache.set(fbKey, fast);
+        delete subCooldown[code];
+        subTracks[code] = { cues: fast, state: 'ready' };
+        renderSelectedLangs(); applySubsStyle();
+        return;
+      }
+    }
     subTracks[code] = { cues: null, state: 'loading' };
     renderSelectedLangs();
     renderSubs(nativeVideo.currentTime);
@@ -5118,9 +5143,6 @@
       }
       let cues = null;
       let variant = null;
-      const cacheBase = subImdb + '|' + code + '|'
-        + (subSeries ? subSeason + '|' + subEpisode + '|' : '');
-      const fbKey = cacheBase + 'stremio';
       if (g && g.items && g.items.length) {
         // Бережём лимит OpenSubtitles: только выбранный/популярный вариант и
         // сначала прямой `/file/` (без «ad»), потом `/filead/`.
@@ -5129,12 +5151,15 @@
         const key = cacheBase + variantKey(chosen);
         cues = subCache.get(key) || subLsGet(key);
         if (cues) subCache.set(key, cues);
-        if (!cues) {
+        if (!cues && !subVariants[code]) {
           // Если в кэше уже лежит запасная дорожка — не дёргаем captcha снова.
           cues = subCache.get(fbKey) || subLsGet(fbKey);
           if (cues) subCache.set(fbKey, cues);
         }
-        if (!cues) {
+        if (!cues && Date.now() >= subDirectBlockedUntil) {
+          // Список Stremio греем параллельно с прямой попыткой: если она
+          // упрётся в captcha, запасной файл скачается без лишней задержки.
+          fetchStremioSubs();
           try {
             cues = await downloadSubLegacy(chosen);
             if (cues && cues.length) {
@@ -5456,15 +5481,16 @@
       block.appendChild(hint);
     }
 
-    // §3.1: выбор конкретного варианта дорожки (по умолчанию — самый популярный).
+    // §3.1: вариант дорожки слева (без подписи), цвета + палитра справа.
     const variants = (subIndex && subIndex[code] && subIndex[code].items) || [];
+    let variantRow = null;
     if (variants.length >= 1) {
-      const row = document.createElement('label');
-      row.className = 'subs-range-row subs-variant-row';
-      const lbl = document.createElement('span');
-      lbl.textContent = 'Дорожка';
+      variantRow = document.createElement('div');
+      variantRow.className = 'subs-variant-row';
       const sel = document.createElement('select');
       sel.className = 'subs-variant';
+      sel.title = 'Дорожка';
+      sel.setAttribute('aria-label', 'Дорожка');
       const cur = subVariants[code] || (subIndex[code] && subIndex[code].best);
       variants.slice(0, 40).forEach((entry, idx) => {
         const it = entry.item;
@@ -5486,13 +5512,13 @@
         delete subTracks[code];
         loadSubTrack(code, true);
       });
-      row.appendChild(lbl); row.appendChild(sel);
-      block.appendChild(row);
+      variantRow.appendChild(sel);
+      block.appendChild(variantRow);
     }
 
     const colors = document.createElement('div');
     colors.className = 'subs-color-row';
-    for (const color of SUBS_SWATCHES) {
+    for (const color of SUBS_DEFAULT_COLORS) {
       const sw = document.createElement('button');
       sw.type = 'button';
       sw.className = 'subs-swatch' + (st.color.toLowerCase() === color ? ' active' : '');
@@ -5522,7 +5548,7 @@
     });
     pick.appendChild(custom);
     colors.appendChild(pick);
-    block.appendChild(colors);
+    if (variantRow) variantRow.appendChild(colors); else block.appendChild(colors);
 
     block.appendChild(makeRangeRow('Подложка', 0, 100, Math.round(st.bg * 100),
       '%', v => { setLangStyle(code, { bg: v / 100 }); saveSettings(); applySubsStyle(); }));
@@ -5595,7 +5621,21 @@
     showSubsToggle(true);
     scheduleSubsLayout();
     if (subsOn) {
+      // Кэш запасных дорожек показываем сразу, не дожидаясь поиска.
+      for (const code of subsStyle.langs.slice(0, SUBS_MAX)) {
+        if (subTracks[code]) continue;
+        const fbKey = subImdb + '|' + code + '|'
+          + (subSeries ? subSeason + '|' + subEpisode + '|' : '') + 'stremio';
+        const fast = subCache.get(fbKey) || subLsGet(fbKey);
+        if (fast && fast.length) {
+          subCache.set(fbKey, fast);
+          subTracks[code] = { cues: fast, state: 'ready' };
+        }
+      }
+      applySubsStyle();
       const needList = subsStyle.langs.some(c => SUBS_PRIORITY.indexOf(c) < 0);
+      // Греем запасной список Stremio параллельно поиску OpenSubtitles.
+      if (subsStyle.langs.length) fetchStremioSubs();
       initSubtitleIndex(needList);
     }
   }
