@@ -3526,7 +3526,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.44.8';
+  const PLAYER_UI_VERSION = '2.44.9';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4809,9 +4809,106 @@
       .replace(/\n/g, '<br>');
   }
 
+  // ---- Кэш субтитров (IndexedDB + localStorage-фолбэк) --------------------
+  // IndexedDB: дорожки (реплики), результаты поиска и списки Stremio.
+  // localStorage остаётся запасным вариантом (приватный режим/старые браузеры).
+  const SUB_CACHE_TTL = 7 * 24 * 3600 * 1000;    // дорожки — 7 дней
+  const SUB_SEARCH_TTL = 12 * 3600 * 1000;       // поиск/списки — 12 часов
+  const SUB_IDB_NAME = 'rfilms-subs';
+  let subIdbPromise = null;
+  function subIdbOpen() {
+    if (subIdbPromise) return subIdbPromise;
+    subIdbPromise = new Promise((resolve) => {
+      try {
+        if (!window.indexedDB) { resolve(null); return; }
+        const req = window.indexedDB.open(SUB_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          for (const name of ['tracks', 'search', 'stremio']) {
+            if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch (err) { resolve(null); }
+    });
+    return subIdbPromise;
+  }
+  async function subIdbEntry(store, key) {
+    try {
+      const db = await subIdbOpen();
+      if (!db) return null;
+      return await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(store, 'readonly');
+          const rq = tx.objectStore(store).get(key);
+          rq.onsuccess = () => resolve(rq.result || null);
+          rq.onerror = () => resolve(null);
+        } catch (err) { resolve(null); }
+      });
+    } catch (err) { return null; }
+  }
+  async function subIdbSet(store, key, v) {
+    try {
+      const db = await subIdbOpen();
+      if (!db) return false;
+      return await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(store, 'readwrite');
+          tx.objectStore(store).put({ t: Date.now(), v }, key);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+          tx.onabort = () => resolve(false);
+        } catch (err) { resolve(false); }
+      });
+    } catch (err) { return false; }
+  }
+  function subIdbDel(store, key) {
+    subIdbOpen().then(db => {
+      if (!db) return;
+      try {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(key);
+      } catch (err) {}
+    }).catch(() => {});
+  }
+  function subEntryFresh(ent, ttl) {
+    return !!(ent && typeof ent.t === 'number' && Date.now() - ent.t <= ttl);
+  }
+  async function subCacheGet(key) {
+    const mem = subCache.get(key);
+    if (mem && mem.length) return mem;
+    const ls = subLsGet(key);
+    if (ls && ls.length) { subCache.set(key, ls); return ls; }
+    const ent = await subIdbEntry('tracks', key);
+    if (ent && Array.isArray(ent.v) && ent.v.length) {
+      if (subEntryFresh(ent, SUB_CACHE_TTL)) {
+        subCache.set(key, ent.v);
+        return ent.v;
+      }
+      subIdbDel('tracks', key);
+    }
+    return null;
+  }
+  async function subCachePut(key, cues) {
+    subCache.set(key, cues);
+    subLsSet(key, cues);
+    await subIdbSet('tracks', key, cues);
+  }
+
   // ---- OpenSubtitles legacy ----------------------------------------------
   async function fetchSubSearch(path) {
     const url = 'https://rest.opensubtitles.org/search/' + path;
+    const ck = 'rest|' + path;
+    let stale = null;
+    try {
+      const ent = await subIdbEntry('search', ck);
+      if (ent && Array.isArray(ent.v)) {
+        if (subEntryFresh(ent, SUB_SEARCH_TTL)) return ent.v;
+        if (ent.v.length) stale = ent.v;
+      }
+    } catch (err) {}
     // Без X-User-Agent: это простой GET без CORS-префлайта. Для путей с
     // season/episode сервер редиректит OPTIONS, и префлайт ломался.
     const opts = {
@@ -4824,11 +4921,14 @@
         const res = await fetch(url, opts);
         if (!res.ok) throw new Error('search ' + res.status);
         const data = await res.json();
-        return Array.isArray(data) ? data : [];
+        const list = Array.isArray(data) ? data : [];
+        if (list.length) subIdbSet('search', ck, list);
+        return list;
       } catch (err) {
         lastErr = err;
       }
     }
+    if (stale) return stale;   // сеть недоступна — отдаём прошлый список
     throw lastErr || new Error('search failed');
   }
   function itemMatchesEpisode(it, series, season, episode) {
@@ -4858,17 +4958,16 @@
     if (!it) return '';
     return [it.SubFileName || '', it.SubFormat || '', it.SubEncoding || ''].join('|');
   }
-  // §3.1: кэш скачанных дорожек (localStorage, 24 ч) — перезагрузка не дёргает
-  // OpenSubtitles повторно (меньше шанс captcha/лимита, быстрее).
+  // §3.1: кэш скачанных дорожек — основной в IndexedDB (см. subCacheGet/Put),
+  // localStorage — запасной и для миграции старых записей.
   const SUB_LS_PREFIX = 'subs.v1|';
-  const SUB_LS_TTL = 24 * 3600 * 1000;
   function subLsGet(key) {
     try {
       const raw = localStorage.getItem(SUB_LS_PREFIX + key);
       if (!raw) return null;
       const obj = JSON.parse(raw);
       if (!obj || !Array.isArray(obj.cues)) return null;
-      if (typeof obj.t === 'number' && Date.now() - obj.t > SUB_LS_TTL) {
+      if (typeof obj.t === 'number' && Date.now() - obj.t > SUB_CACHE_TTL) {
         localStorage.removeItem(SUB_LS_PREFIX + key);
         return null;
       }
@@ -5046,17 +5145,32 @@
     const kind = subSeries ? 'series' : 'movie';
     const url = 'https://opensubtitles-v3.strem.io/subtitles/' + kind
       + '/' + key + '.json';
-    const p = fetch(url, { credentials: 'omit', cache: 'no-store' })
-      .then(res => {
+    const ck = 'stremio|' + key;
+    const p = (async () => {
+      let stale = null;
+      try {
+        const ent = await subIdbEntry('stremio', ck);
+        if (ent && Array.isArray(ent.v) && ent.v.length) {
+          if (subEntryFresh(ent, SUB_SEARCH_TTL)) return ent.v;
+          stale = ent.v;
+        }
+      } catch (err) {}
+      try {
+        const res = await fetch(url, {
+          credentials: 'omit', cache: 'no-store',
+        });
         if (!res.ok) throw new Error('stremio ' + res.status);
-        return res.json();
-      })
-      .then(data => (data && Array.isArray(data.subtitles))
-        ? data.subtitles : [])
-      .catch(err => {
+        const data = await res.json();
+        const list = (data && Array.isArray(data.subtitles))
+          ? data.subtitles : [];
+        if (list.length) subIdbSet('stremio', ck, list);
+        return list;
+      } catch (err) {
+        if (stale) return stale;
         delete stremioSubsCache[key];
         return [];
-      });
+      }
+    })();
     stremioSubsCache[key] = p;
     return p;
   }
@@ -5150,9 +5264,8 @@
     // Быстрый путь: запасная дорожка уже в кэше (после перезагрузки) —
     // показываем сразу, не дожидаясь поиска и не дёргая captcha.
     if (!force && !subVariants[code]) {
-      const fast = subCache.get(fbKey) || subLsGet(fbKey);
+      const fast = await subCacheGet(fbKey);
       if (fast && fast.length) {
-        subCache.set(fbKey, fast);
         delete subCooldown[code];
         subTracks[code] = { cues: fast, state: 'ready' };
         renderSelectedLangs(); applySubsStyle();
@@ -5181,12 +5294,10 @@
         const chosen = subVariants[code] || g.best;
         variant = chosen;
         const key = cacheBase + variantKey(chosen);
-        cues = subCache.get(key) || subLsGet(key);
-        if (cues) subCache.set(key, cues);
+        cues = await subCacheGet(key);
         if (!cues && !subVariants[code]) {
           // Если в кэше уже лежит запасная дорожка — не дёргаем captcha снова.
-          cues = subCache.get(fbKey) || subLsGet(fbKey);
-          if (cues) subCache.set(fbKey, cues);
+          cues = await subCacheGet(fbKey);
         }
         if (!cues && Date.now() >= subDirectBlockedUntil) {
           // Список Stremio греем параллельно с прямой попыткой: если она
@@ -5194,21 +5305,17 @@
           fetchStremioSubs();
           try {
             cues = await downloadSubLegacy(chosen);
-            if (cues && cues.length) {
-              subCache.set(key, cues); subLsSet(key, cues);
-            } else cues = null;
+            if (cues && cues.length) await subCachePut(key, cues);
+            else cues = null;
           } catch (err) { cues = null; }
         }
       }
       if (!cues || !cues.length) {
         // Запасной путь (другой IP/прокси): Stremio OpenSubtitles v3.
-        cues = subCache.get(fbKey) || subLsGet(fbKey);
-        if (cues) subCache.set(fbKey, cues);
+        cues = await subCacheGet(fbKey);
         if (!cues) {
           cues = await downloadSubStremio(code);
-          if (cues && cues.length) {
-            subCache.set(fbKey, cues); subLsSet(fbKey, cues);
-          }
+          if (cues && cues.length) await subCachePut(fbKey, cues);
         }
       }
       if (!cues || !cues.length) {
@@ -5685,11 +5792,19 @@
         if (subTracks[code]) continue;
         const fbKey = subImdb + '|' + code + '|'
           + (subSeries ? subSeason + '|' + subEpisode + '|' : '') + 'stremio';
-        const fast = subCache.get(fbKey) || subLsGet(fbKey);
-        if (fast && fast.length) {
-          subCache.set(fbKey, fast);
-          subTracks[code] = { cues: fast, state: 'ready' };
+        const fastSync = subCache.get(fbKey) || subLsGet(fbKey);
+        if (fastSync && fastSync.length) {
+          subCache.set(fbKey, fastSync);
+          subTracks[code] = { cues: fastSync, state: 'ready' };
+          continue;
         }
+        // IndexedDB читается асинхронно — покажем, как только прочитаем.
+        subCacheGet(fbKey).then(fast => {
+          if (!fast || !fast.length || subTracks[code]) return;
+          delete subCooldown[code];
+          subTracks[code] = { cues: fast, state: 'ready' };
+          renderSelectedLangs(); applySubsStyle();
+        }).catch(() => {});
       }
       applySubsStyle();
       const needList = subsStyle.langs.some(c => SUBS_PRIORITY.indexOf(c) < 0);
