@@ -1012,11 +1012,13 @@
   .subs-hint { color: rgba(255,255,255,0.55); font-weight: 400; }
   .subs-episode-hint { margin: 2px 0 6px; font-size: 0.9em;
     color: var(--accent); font-weight: 600; }
+  #subsSection { padding-top: 0; }
+  #subsSection .settings-title { margin-bottom: 2px; font-size: 10px; }
   .subs-search {
     width: 100%;
     box-sizing: border-box;
-    margin: 4px 0 6px;
-    padding: 7px 10px;
+    margin: 0 0 2px;
+    padding: 2px 7px;
     border-radius: 8px;
     border: 1px solid rgba(255,255,255,0.18);
     background: rgba(255,255,255,0.08);
@@ -1026,7 +1028,7 @@
   }
   .subs-search:focus { border-color: var(--accent); }
   .subs-lang-list {
-    max-height: 168px;
+    max-height: 120px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -1048,11 +1050,11 @@
   .subs-lang-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .subs-lang-count { color: rgba(255,255,255,0.5); font-size: 0.85em; }
   .subs-lang-empty { color: rgba(255,255,255,0.5); padding: 6px 2px; font-size: 0.9em; }
-  .subs-tabs { display: flex; gap: 6px; margin: 6px 0 8px; }
+  .subs-tabs { display: flex; gap: 6px; margin: 0 0 1px; }
   .subs-tab {
     flex: 1 1 0; min-width: 0;
     display: flex; align-items: center; justify-content: center; gap: 4px;
-    padding: 7px 8px;
+    padding: 2px 8px;
     border-radius: 8px;
     border: 1px solid rgba(255,255,255,0.16);
     background: rgba(255,255,255,0.05);
@@ -1089,18 +1091,19 @@
     font: inherit; font-size: 0.88em; cursor: pointer;
   }
   .subs-retry:hover { border-color: var(--accent); color: var(--accent); }
-  .subs-selected { display: flex; flex-direction: column; gap: 8px; }
+  .subs-selected { display: flex; flex-direction: column; gap: 4px; }
   .subs-lang-block {
     border: 1px solid rgba(255,255,255,0.12);
     border-radius: 9px;
-    padding: 8px 10px;
+    padding: 2px 6px;
     background: rgba(255,255,255,0.03);
   }
   .subs-lang-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .subs-lang-head b { flex: 1 1 auto; }
-  .subs-color-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .subs-color-row { display: flex; align-items: center; gap: 4px;
+    flex-wrap: wrap; justify-content: space-between; }
   .subs-swatch {
-    width: 22px; height: 22px; border-radius: 50%;
+    width: 16px; height: 16px; border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.35);
     cursor: pointer; padding: 0; background: #fff;
     box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
@@ -1108,14 +1111,14 @@
   .subs-swatch.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(57,255,20,0.35); }
   .subs-color-pick {
     position: relative;
-    width: 22px; height: 22px; border-radius: 50%;
+    width: 16px; height: 16px; border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.35);
     background: conic-gradient(#ff5f5f, #ffd45f, #7ee787, #79c0ff, #c98bff, #ff5f5f);
     box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
     cursor: pointer; overflow: hidden; flex: 0 0 auto;
   }
   .subs-color-pick .dot {
-    position: absolute; inset: 4px; border-radius: 50%;
+    position: absolute; inset: 3px; border-radius: 50%;
     background: #fff; border: 1px solid rgba(0,0,0,0.35);
     pointer-events: none;
   }
@@ -1132,8 +1135,9 @@
     grid-template-columns: 68px minmax(0, 1fr) 42px;
     align-items: center;
     gap: 8px;
-    margin-top: 7px;
-    font-size: 0.9em;
+    margin-top: 0;
+    font-size: 0.85em;
+    line-height: 1.15;
   }
   .subs-range-row > span:first-child {
     min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1170,11 +1174,11 @@
   }
 
   /* §3.1: выбор варианта дорожки — свой стиль вместо нативного select. */
-  .subs-variant-row { grid-template-columns: 68px minmax(0, 1fr); margin-bottom: 8px; }
+  .subs-variant-row { grid-template-columns: 68px minmax(0, 1fr); margin-top: 0; margin-bottom: 3px; }
   .subs-variant {
     box-sizing: border-box;
     width: 100%; min-width: 0;
-    padding: 6px 26px 6px 8px;
+    padding: 2px 22px 2px 6px;
     border-radius: 7px;
     border: 1px solid rgba(255,255,255,0.18);
     background-color: rgba(255,255,255,0.08);
@@ -1184,7 +1188,7 @@
     background-size: 12px;
     color: inherit;
     font: inherit;
-    font-size: 0.88em;
+    font-size: 0.85em;
     text-overflow: ellipsis;
     -webkit-appearance: none;
     appearance: none;
@@ -2534,12 +2538,10 @@
           <!-- §3.1: субтитры — динамический список языков (до 3) + настройки каждого. -->
           <div class="settings-section hidden" id="subsSection">
             <div class="subs-episode-hint hidden" id="subsEpisodeHint"></div>
-            <div class="settings-title settings-title-sub">Настройки языков</div>
             <div class="subs-tabs" id="subsTabs"></div>
             <div class="subs-selected" id="subsSelected"></div>
-            <div class="settings-title settings-title-sub">Добавить язык <span class="subs-hint">(до 3)</span></div>
             <input type="search" class="subs-search" id="subsLangSearch"
-                   placeholder="Поиск языка…" aria-label="Поиск языка субтитров"
+                   placeholder="Поиск языка… (до 3)" aria-label="Поиск языка субтитров"
                    autocomplete="off">
             <div class="subs-lang-list" id="subsLangList"></div>
             <div class="settings-options">
@@ -2732,6 +2734,8 @@
   let subSeason = null;
   let subEpisode = null;
   let subIndexKey = '';      // imdb|s|e — ключ индекса (сброс при смене серии)
+  let subAllFetched = false; // общий список языков уже запрошен (по требованию)
+  let subWantList = false;   // общий список нужен (панель/неприоритетный язык)
   let subIndex = null;       // {code: {count, best, name}} — доступные языки
   let subIndexLoading = false;
   const subTracks = {};      // {code: {cues, state}}
@@ -3488,7 +3492,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.43.0';
+  const PLAYER_UI_VERSION = '2.44.0';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4616,7 +4620,8 @@
   const SUBS_DEFAULT_STYLE = { color: '#ffffff', bg: 0.6, size: 1.0 };
   const SUBS_RTL = new Set(['ara', 'heb', 'fas', 'per', 'urd', 'pus', 'div',
                             'syr', 'yid']);
-  const SUBS_SWATCHES = ['#ffffff', '#ffe066', '#7ee787', '#79c0ff', '#ff7b72'];
+  const SUBS_SWATCHES = ['#ffffff', '#ffe066', '#7ee787', '#79c0ff', '#ff7b72',
+                         '#c98bff', '#ffa94d'];
   const SUBS_DEFAULT_COLORS = ['#ffffff', '#ffe066', '#7ee787'];
   const SUBS_NAMES = {
     rus: 'Русский', eng: 'English', ukr: 'Українська',
@@ -4846,6 +4851,8 @@
       subIndexKey = nextKey;
       subIndex = null;
       subIndexLoading = false;
+      subAllFetched = false;
+      subWantList = false;
       for (const c of Object.keys(subTracks)) delete subTracks[c];
       for (const c of Object.keys(subVariants)) delete subVariants[c];
       for (const c of Object.keys(subCooldown)) delete subCooldown[c];
@@ -4868,61 +4875,74 @@
     return eligible;
   }
 
-  async function initSubtitleIndex() {
-    if (!subImdb || !subsEligible || subIndexLoading) return;
-    if (subIndex) { renderLangList(); return; }
+  function applySubIndex(list, onlyCode) {
+    if (!list || !list.length) return;
+    const g = groupByLang(list, subSeries, subSeason, subEpisode);
+    if (onlyCode) {
+      if (g[onlyCode] && g[onlyCode].best) {
+        subIndex = Object.assign({}, subIndex || {}, { [onlyCode]: g[onlyCode] });
+      }
+    } else {
+      subIndex = Object.assign({}, g, subIndex || {});
+    }
+    if (!subsStyle.langs.length && subsOn) {
+      const avail = Object.keys(subIndex || {})
+        .filter(c => subIndex[c] && subIndex[c].best);
+      const pick = SUBS_PRIORITY.find(c => avail.includes(c)) || avail[0];
+      if (pick) subsStyle.langs = [pick];
+    }
+    if (!subsStyle.langs.includes(subActiveLang)) {
+      subActiveLang = subsStyle.langs[0] || '';
+    }
+    renderLangList();
+    renderSelectedLangs();
+    loadSelectedSubtitles();
+  }
+  // Общий список языков (100 записей) — только по требованию: когда открыли
+  // панель или выбран не-приоритетный язык. Для обычного показа он не нужен.
+  function startSubAll() {
+    if (subAllFetched) return;
+    subAllFetched = true;
+    fetchSubSearch(subSearchBase())
+      .then(list => applySubIndex(list, null))
+      .catch(() => {})
+      .finally(() => {
+        if (!subIndex) subIndex = {};
+        const avail = Object.keys(subIndex)
+          .filter(c => subIndex[c] && subIndex[c].best);
+        const kept = subsStyle.langs.filter(c => avail.includes(c));
+        if (kept.length !== subsStyle.langs.length) {
+          subsStyle.langs = kept;
+          subsOn = subsStyle.langs.length > 0;
+          if (!subsStyle.langs.includes(subActiveLang)) {
+            subActiveLang = subsStyle.langs[0] || '';
+          }
+          renderSelectedLangs();
+          loadSelectedSubtitles();
+        }
+      });
+  }
+  async function initSubtitleIndex(needList = false) {
+    if (!subImdb || !subsEligible) return;
+    if (needList) subWantList = true;
+    if (subIndex) {
+      if (subWantList && !subAllFetched) startSubAll();
+      renderLangList();
+      return;
+    }
+    if (subIndexLoading) return;
     subIndexLoading = true;
     const base = subSearchBase();
-    const apply = (list, onlyCode) => {
-      if (!list || !list.length) return;
-      const g = groupByLang(list, subSeries, subSeason, subEpisode);
-      if (onlyCode) {
-        if (g[onlyCode] && g[onlyCode].best) {
-          subIndex = Object.assign({}, subIndex || {}, { [onlyCode]: g[onlyCode] });
-        }
-      } else {
-        subIndex = Object.assign({}, g, subIndex || {});
-      }
-      if (!subsStyle.langs.length && subsOn) {
-        const avail = Object.keys(subIndex || {})
-          .filter(c => subIndex[c] && subIndex[c].best);
-        const pick = SUBS_PRIORITY.find(c => avail.includes(c)) || avail[0];
-        if (pick) subsStyle.langs = [pick];
-      }
-      if (!subsStyle.langs.includes(subActiveLang)) {
-        subActiveLang = subsStyle.langs[0] || '';
-      }
-      renderLangList();
-      renderSelectedLangs();
-      loadSelectedSubtitles();
-    };
     // Приоритетные языки — сразу, не ждём большой общий поиск.
     const prio = SUBS_PRIORITY.map(code =>
       fetchSubSearch(base + '/sublanguageid-' + code)
-        .then(list => apply(list, code))
+        .then(list => applySubIndex(list, code))
         .catch(() => {}));
-    const allP = fetchSubSearch(base)
-      .then(list => apply(list, null))
-      .catch(() => {});
     Promise.allSettled(prio).finally(() => {
       subIndexLoading = false;
       if (!subIndex) subIndex = {};
       renderLangList();
-    });
-    Promise.allSettled([...prio, allP]).finally(() => {
-      if (!subIndex) subIndex = {};
-      const avail = Object.keys(subIndex)
-        .filter(c => subIndex[c] && subIndex[c].best);
-      const kept = subsStyle.langs.filter(c => avail.includes(c));
-      if (kept.length !== subsStyle.langs.length) {
-        subsStyle.langs = kept;
-        subsOn = subsStyle.langs.length > 0;
-        if (!subsStyle.langs.includes(subActiveLang)) {
-          subActiveLang = subsStyle.langs[0] || '';
-        }
-        renderSelectedLangs();
-        loadSelectedSubtitles();
-      }
+      if (subWantList) startSubAll();
     });
   }
   function ensureDefaultLangs() {
@@ -5440,7 +5460,7 @@
     const btn = settingsGrid && settingsGrid
       .querySelector('.settings-nav-btn[data-target="subsSection"]');
     if (btn) { btn.classList.remove('hidden'); openSettingsSection(subsSection, btn); }
-    initSubtitleIndex();
+    initSubtitleIndex(true);
   }
 
   // Подбор запускаем после старта своего потока, не задерживая видео.
@@ -5451,7 +5471,10 @@
     if (!refreshSubEpisode()) { showSubsToggle(false); return; }
     showSubsToggle(true);
     scheduleSubsLayout();
-    if (subsOn) initSubtitleIndex();
+    if (subsOn) {
+      const needList = subsStyle.langs.some(c => SUBS_PRIORITY.indexOf(c) < 0);
+      initSubtitleIndex(needList);
+    }
   }
 
   if (ccBtn) ccBtn.addEventListener('click', e => { e.stopPropagation(); openSubsSettings(); });
