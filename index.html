@@ -3483,7 +3483,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.41.0';
+  const PLAYER_UI_VERSION = '2.42.0';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4558,7 +4558,7 @@
   function pickSubtitle(list) {
     if (!Array.isArray(list)) return null;
     const ok = list.filter(it => it && it.SubDownloadLink &&
-      /^(srt|vtt)$/i.test(String(it.SubFormat || 'srt')));
+      /^(srt|vtt|ass|ssa)$/i.test(String(it.SubFormat || 'srt')));
     if (!ok.length) return null;
     const rank = it => (Number(it.SubDownloadsCnt) || 0)
       + (Number(it.Score) || 0) * 10;
@@ -4677,6 +4677,70 @@
     cues.sort((a, b) => a.start - b.start);
     return cues;
   }
+  // §3.1: ASS/SSA → реплики. Теги `{...}` снимаем (без литеральных скобок —
+  // чтобы тестовый извлекатель функций не путался), `\N` → перенос строки.
+  function parseAssTs(s) {
+    const m = String(s || '').trim().match(/^(\d+):(\d{1,2}):(\d{1,2})[.,](\d{1,3})$/);
+    if (!m) return null;
+    const frac = (m[4] + '000').slice(0, 3);
+    return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (+frac) / 1000;
+  }
+  function stripAssTags(s) {
+    let out = '', i = 0;
+    while (i < s.length) {
+      if (s.charCodeAt(i) === 123) {              // '{'
+        const j = s.indexOf(String.fromCharCode(125), i + 1);
+        if (j < 0) break;
+        i = j + 1;
+        continue;
+      }
+      out += s[i];
+      i++;
+    }
+    return out;
+  }
+  function parseAss(input) {
+    const lines = String(input || '')
+      .replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+    const cues = [];
+    let inEvents = false;
+    let fmt = null;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line.indexOf('[') === 0) {
+        inEvents = line.toLowerCase().indexOf('[events]') === 0;
+        continue;
+      }
+      if (!inEvents) continue;
+      const low = line.toLowerCase();
+      if (low.indexOf('format:') === 0) {
+        fmt = line.slice(line.indexOf(':') + 1).split(',')
+          .map(x => x.trim().toLowerCase());
+        continue;
+      }
+      if (low.indexOf('dialogue:') !== 0 || !fmt) continue;
+      const n = fmt.length;
+      const body = line.slice(line.indexOf(':') + 1).replace(/^\s+/, '');
+      const parts = body.split(',');
+      if (parts.length < n) continue;
+      const fixed = parts.slice(0, n - 1);
+      const textRaw = parts.slice(n - 1).join(',');
+      const si = fmt.indexOf('start');
+      const ei = fmt.indexOf('end');
+      const ti = fmt.indexOf('text');
+      if (si < 0 || ei < 0 || ti < 0) continue;
+      const start = parseAssTs(fixed[si]);
+      const end = parseAssTs(fixed[ei]);
+      let text = stripAssTags(ti === n - 1 ? textRaw : (fixed[ti] || ''));
+      text = text.replace(/\\N/g, '\n').replace(/\\n/g, '\n').replace(/\\h/g, ' ');
+      text = text.trim();
+      if (start == null || end == null || end <= start || !text) continue;
+      cues.push({ start, end, text });
+    }
+    cues.sort((a, b) => a.start - b.start);
+    return cues;
+  }
   function findCue(cues, t) {
     if (!cues || !cues.length) return null;
     let lo = 0, hi = cues.length - 1, found = -1;
@@ -4735,7 +4799,7 @@
                                             items: [] });
       g.count++;
       if (!it.SubDownloadLink) continue;
-      if (!/^(srt|vtt)$/i.test(String(it.SubFormat || 'srt'))) continue;
+      if (!/^(srt|vtt|ass|ssa)$/i.test(String(it.SubFormat || 'srt'))) continue;
       const rank = (Number(it.SubDownloadsCnt) || 0) + (Number(it.Score) || 0) * 10;
       g.items.push({ item: it, rank });
       if (rank > g.rank) { g.rank = rank; g.best = it; }
@@ -4901,7 +4965,11 @@
             if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
               bytes = await gunzipBytes(bytes.buffer);
             }
-            cues = parseVtt(srtToVtt(decodeSubtitle(bytes, it.SubEncoding)));
+            const fmt = String(it.SubFormat || 'srt').toLowerCase();
+            const decoded = decodeSubtitle(bytes, it.SubEncoding);
+            if (fmt === 'ass' || fmt === 'ssa') cues = parseAss(decoded);
+            else if (fmt === 'vtt') cues = parseVtt(decoded);
+            else cues = parseVtt(srtToVtt(decoded));
             if (!cues.length) throw new Error('пустой файл');
             subCache.set(key, cues);
           }
