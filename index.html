@@ -1010,6 +1010,8 @@
 
   /* §3.1: панель языков субтитров. */
   .subs-hint { color: rgba(255,255,255,0.55); font-weight: 400; }
+  .subs-episode-hint { margin: 2px 0 6px; font-size: 0.9em;
+    color: var(--accent); font-weight: 600; }
   .subs-search {
     width: 100%;
     box-sizing: border-box;
@@ -2526,6 +2528,7 @@
               <input type="checkbox" id="subsToggle">
               <span class="toggle-switch"></span>
             </label>
+            <div class="subs-episode-hint hidden" id="subsEpisodeHint"></div>
             <div class="settings-title settings-title-sub">Настройки языков</div>
             <div class="subs-tabs" id="subsTabs"></div>
             <div class="subs-selected" id="subsSelected"></div>
@@ -2633,6 +2636,7 @@
   const subsLayer        = $('subsLayer');
   const ccBtn            = $('ccBtn');
   const subsSection      = $('subsSection');
+  const subsEpisodeHint  = $('subsEpisodeHint');
   const subsTabs         = $('subsTabs');
   const subsLangSearch   = $('subsLangSearch');
   const subsLangList     = $('subsLangList');
@@ -2718,7 +2722,11 @@
   // §3.1: мягкие субтитры — свой рендер, несколько языков, стиль.
   let subImdb = '';          // IMDb-ID из &imdb= (цифры)
   let subsOn = false;        // включены ли субтитры (мастер)
-  let subsEligible = false;  // фильм + есть IMDb + не iframe
+  let subsEligible = false;  // есть IMDb + корректные S/E (фильм или серия)
+  let subSeries = false;     // сериал (есть сезон и серия)
+  let subSeason = null;
+  let subEpisode = null;
+  let subIndexKey = '';      // imdb|s|e — ключ индекса (сброс при смене серии)
   let subIndex = null;       // {code: {count, best, name}} — доступные языки
   let subIndexLoading = false;
   const subTracks = {};      // {code: {cues, state}}
@@ -3475,7 +3483,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.40.1';
+  const PLAYER_UI_VERSION = '2.41.0';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4693,8 +4701,9 @@
   // ---- OpenSubtitles legacy ----------------------------------------------
   async function fetchSubSearch(path) {
     const url = 'https://rest.opensubtitles.org/search/' + path;
+    // Без X-User-Agent: это простой GET без CORS-префлайта. Для путей с
+    // season/episode сервер редиректит OPTIONS, и префлайт ломался.
     const opts = {
-      headers: { 'X-User-Agent': 'TemporaryUserAgent' },
       credentials: 'omit',
       cache: 'no-store',
     };
@@ -4711,9 +4720,15 @@
     }
     throw lastErr || new Error('search failed');
   }
-  function groupByLang(items) {
+  function itemMatchesEpisode(it, series, season, episode) {
+    if (!series) return true;
+    return Number(it && it.SeriesSeason) === Number(season)
+      && Number(it && it.SeriesEpisode) === Number(episode);
+  }
+  function groupByLang(items, series, season, episode) {
     const out = {};
     for (const it of (items || [])) {
+      if (!itemMatchesEpisode(it, series, season, episode)) continue;
       const code = it && it.SubLanguageID;
       if (!code) continue;
       const g = out[code] || (out[code] = { count: 0, best: null, rank: -1,
@@ -4733,20 +4748,66 @@
     return [it.SubFileName || '', it.SubFormat || '', it.SubEncoding || ''].join('|');
   }
 
+  function subSearchBase() {
+    // Канонический порядок сериала (иначе сервер редиректит, а редирект
+    // без CORS ломает fetch): episode-E / imdbid-ID / season-S.
+    if (subSeries) {
+      return 'episode-' + encodeURIComponent(subEpisode)
+        + '/imdbid-' + encodeURIComponent(subImdb)
+        + '/season-' + encodeURIComponent(subSeason);
+    }
+    return 'imdbid-' + encodeURIComponent(subImdb);
+  }
+  // Пересчитать сериал/серию из текущих curSeason/curEpisode; при их смене
+  // сбросить индекс/дорожки/кэш, чтобы не показывать субтитры чужой серии.
+  function refreshSubEpisode() {
+    const hasS = curSeason > 0;
+    const hasE = curEpisode > 0;
+    const eligible = !!subImdb && (hasS === hasE);
+    const series = hasS && hasE;
+    const nextKey = subImdb
+      ? subImdb + (series ? '|' + curSeason + '|' + curEpisode : '')
+      : '';
+    if (nextKey !== subIndexKey) {
+      subIndexKey = nextKey;
+      subIndex = null;
+      subIndexLoading = false;
+      for (const c of Object.keys(subTracks)) delete subTracks[c];
+      for (const c of Object.keys(subVariants)) delete subVariants[c];
+      for (const c of Object.keys(subCooldown)) delete subCooldown[c];
+      subsRenderKey = '';
+      stopSubsRender();
+      if (subsLayer) { subsLayer.innerHTML = ''; subsLayer.classList.add('hidden'); }
+    }
+    subSeries = series;
+    subSeason = series ? curSeason : null;
+    subEpisode = series ? curEpisode : null;
+    subsEligible = eligible;
+    if (subsEpisodeHint) {
+      if (series) {
+        subsEpisodeHint.textContent = seasonEpisodeLabel(curSeason, curEpisode);
+        subsEpisodeHint.classList.remove('hidden');
+      } else {
+        subsEpisodeHint.classList.add('hidden');
+      }
+    }
+    return eligible;
+  }
+
   async function initSubtitleIndex() {
     if (!subImdb || !subsEligible || subIndexLoading) return;
     if (subIndex) { renderLangList(); return; }
     subIndexLoading = true;
     try {
-      const base = 'imdbid-' + encodeURIComponent(subImdb);
+      const base = subSearchBase();
       const [all, ...prio] = await Promise.all([
         fetchSubSearch(base).catch(() => []),
         ...SUBS_PRIORITY.map(c => fetchSubSearch(base + '/sublanguageid-' + c)
           .catch(() => [])),
       ]);
-      const map = groupByLang(all);
+      const map = groupByLang(all, subSeries, subSeason, subEpisode);
       prio.forEach((list, i) => {
-        const g = groupByLang(list);
+        const g = groupByLang(list, subSeries, subSeason, subEpisode);
         const code = SUBS_PRIORITY[i];
         if (g[code] && g[code].best) map[code] = g[code];
       });
@@ -4796,7 +4857,8 @@
       let g = (subIndex && subIndex[code]) || null;
       if (!g || !g.items || !g.items.length) {
         const found = groupByLang(await fetchSubSearch(
-          'imdbid-' + encodeURIComponent(subImdb) + '/sublanguageid-' + code))[code];
+          subSearchBase() + '/sublanguageid-' + code),
+          subSeries, subSeason, subEpisode)[code];
         if (found) { g = found; if (subIndex) subIndex[code] = found; }
       }
       if (!g || !g.items || !g.items.length) {
@@ -5136,7 +5198,9 @@
     } else if (tr && tr.state === 'none') {
       const hint = document.createElement('div');
       hint.className = 'subs-lang-empty';
-      hint.textContent = 'Для этого языка дорожки нет.';
+      hint.textContent = subSeries
+        ? 'Для этой серии дорожки нет.'
+        : 'Для этого языка дорожки нет.';
       block.appendChild(hint);
     }
 
@@ -5251,7 +5315,7 @@
     applySubsStyle();
   }
   function openSubsSettings() {
-    if (!subsEligible) return;
+    if (!subImdb || !refreshSubEpisode()) return;
     if (subsSection) subsSection.classList.remove('hidden');
     toggleSettings(true);
     const btn = settingsGrid && settingsGrid
@@ -5262,9 +5326,10 @@
 
   // Подбор запускаем после старта своего потока, не задерживая видео.
   function maybeLoadSubtitles() {
-    if (!subsEligible || !subImdb) return;
+    if (!subImdb) return;
     if (playerContainer.classList.contains('embed-mode')) return;
     if (nativeVideo.classList.contains('hidden')) return;
+    if (!refreshSubEpisode()) { showSubsToggle(false); return; }
     showSubsToggle(true);
     scheduleSubsLayout();
     if (subsOn) initSubtitleIndex();
@@ -6585,9 +6650,8 @@
     // 8.x-fix: если бот положил сезон/серию в сам заголовок — берём как запасной.
     if (curSeason == null && titleSeason) curSeason = titleSeason;
     if (curEpisode == null && titleEpisode) curEpisode = titleEpisode;
-    // §3.1: субтитры — только фильм (без сезона/серии) + IMDb-ID.
+    // §3.1: субтитры — фильм или серия (по sea/epi) + IMDb-ID.
     subImdb = (params.get('imdb') || '').trim().replace(/^tt/i, '');
-    subsEligible = !!subImdb && !(curSeason > 0) && !(curEpisode > 0);
     const subLangParam = (params.get('sublang') || '').trim();
     if (subLangParam) {
       const map = { ru: 'rus', en: 'eng', ukr: 'ukr' };
@@ -6596,7 +6660,7 @@
         .filter(Boolean).slice(0, SUBS_MAX);
     }
     if (params.get('subs') === '1') subsOn = true;   // принудительно (проверка/deep-link)
-    if (!subsEligible) showSubsToggle(false);
+    if (!refreshSubEpisode()) showSubsToggle(false);
     else updateSubsVisibility();
     if (pageTitleBase) updateTitleForEpisode();
     else applyTitle('');   // 10.17: без названия всё равно показываем логотип
