@@ -1023,14 +1023,12 @@
     width: 100%;
     box-sizing: border-box;
     margin: 0;
-    height: 32px;
-    padding: 0 10px;
-    border-radius: 7px;
+    padding: 6px 10px;
+    border-radius: 8px;
     border: 1px solid rgba(255,255,255,0.18);
     background: rgba(255,255,255,0.08);
     color: inherit;
     font: inherit;
-    font-size: 0.9em;
     outline: none;
   }
   .subs-search:focus { border-color: var(--accent); }
@@ -3501,7 +3499,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.44.4';
+  const PLAYER_UI_VERSION = '2.44.5';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
