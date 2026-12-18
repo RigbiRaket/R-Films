@@ -1010,37 +1010,41 @@
 
   /* §3.1: панель языков субтитров. */
   .subs-hint { color: rgba(255,255,255,0.55); font-weight: 400; }
-  .subs-episode-hint { margin: 2px 0 6px; font-size: 0.9em;
+  .subs-episode-hint { margin: 0; font-size: 0.9em;
     color: var(--accent); font-weight: 600; }
-  #subsSection { padding-top: 0; }
+  #subsSection {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 0;
+  }
   #subsSection .settings-title { margin-bottom: 2px; font-size: 10px; }
   .subs-search {
     width: 100%;
     box-sizing: border-box;
-    margin: 3px 0 4px;
-    padding: 6px 9px;
-    border-radius: 8px;
+    margin: 0;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 7px;
     border: 1px solid rgba(255,255,255,0.18);
     background: rgba(255,255,255,0.08);
     color: inherit;
     font: inherit;
+    font-size: 0.9em;
     outline: none;
   }
   .subs-search:focus { border-color: var(--accent); }
   .subs-lang-list {
-    max-height: 140px;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin-bottom: 6px;
-    scrollbar-width: thin;
+    gap: 3px;
+    margin: 0;
   }
   .subs-lang-item {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 5px 8px;
+    padding: 6px 10px;
     border-radius: 7px;
     cursor: pointer;
     background: rgba(255,255,255,0.04);
@@ -1050,7 +1054,7 @@
   .subs-lang-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .subs-lang-count { color: rgba(255,255,255,0.5); font-size: 0.85em; }
   .subs-lang-empty { color: rgba(255,255,255,0.5); padding: 6px 2px; font-size: 0.9em; }
-  .subs-tabs { display: flex; gap: 6px; margin: 4px 0 5px; }
+  .subs-tabs { display: flex; gap: 6px; margin: 0; }
   .subs-tab {
     flex: 1 1 0; min-width: 0;
     display: flex; align-items: center; justify-content: center; gap: 4px;
@@ -1093,9 +1097,12 @@
   .subs-retry:hover { border-color: var(--accent); color: var(--accent); }
   .subs-selected { display: flex; flex-direction: column; gap: 6px; }
   .subs-lang-block {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
     border: 1px solid rgba(255,255,255,0.12);
     border-radius: 9px;
-    padding: 7px 9px;
+    padding: 8px 10px;
     background: rgba(255,255,255,0.03);
   }
   .subs-lang-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -1132,10 +1139,10 @@
      заливка + круг с зелёным ореолом); единая сетка «подпись | ползунок | число». */
   .subs-range-row {
     display: grid;
-    grid-template-columns: 68px minmax(0, 1fr) 42px;
+    grid-template-columns: 58px minmax(0, 1fr) 40px;
     align-items: center;
     gap: 8px;
-    margin-top: 4px;
+    margin-top: 0;
     font-size: 0.9em;
     line-height: 1.2;
   }
@@ -1174,7 +1181,7 @@
   }
 
   /* §3.1: выбор варианта дорожки + цвета в одной строке (без подписи). */
-  .subs-variant-row { display: flex; align-items: center; gap: 8px; margin: 0 0 7px; }
+  .subs-variant-row { display: flex; align-items: center; gap: 8px; margin: 0; }
   .subs-variant {
     box-sizing: border-box;
     flex: 1 1 0;
@@ -3494,7 +3501,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.44.3';
+  const PLAYER_UI_VERSION = '2.44.4';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -5259,8 +5266,9 @@
     const t = Number.isFinite(time) ? time : (nativeVideo.currentTime || 0);
     const lines = on ? activeSubLines(t) : [];
     const loading = !!(on && !lines.length && subsAnyLoading());
-    const key = lines.map(l => l.code + '@' + l.start).join('|')
-      + (loading ? '|loading' : '');
+    const key = lines.length
+      ? lines.map(l => l.code + '@' + l.start).join('|')
+      : (loading ? '|loading' : '|idle');
     if (key === subsRenderKey) return;
     subsRenderKey = key;
     subsLayer.innerHTML = '';
