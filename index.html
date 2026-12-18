@@ -3492,7 +3492,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.44.1';
+  const PLAYER_UI_VERSION = '2.44.2';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4987,6 +4987,110 @@
     }
     applySubsStyle();
   }
+  // ---- Запасной источник: OpenSubtitles v3 через Stremio ------------------
+  // Прямой dl.opensubtitles.org может отдать captcha/лимит по IP. Тогда тот
+  // же IMDb ищется в публичном Stremio-аддоне (CORS *, файлы уже в UTF-8).
+  const SUBS_STREMIO_ALIAS = {
+    ger: 'deu', fre: 'fra', chi: 'zho', cze: 'ces', dut: 'nld',
+    gre: 'ell', per: 'fas', slo: 'slk', rum: 'ron', may: 'msa',
+    bur: 'mya', ice: 'isl', wel: 'cym', arm: 'hye', geo: 'kat',
+    alb: 'sqi', baq: 'eus', mac: 'mkd', scc: 'srp',
+  };
+  const stremioSubsCache = {};
+  function stremioImdbId() {
+    const digits = String(subImdb || '').replace(/\D/g, '');
+    if (!digits) return '';
+    return 'tt' + (digits.length < 7 ? ('0000000' + digits).slice(-7) : digits);
+  }
+  function stremioSubsKey() {
+    const id = stremioImdbId();
+    if (!id) return '';
+    return subSeries ? id + ':' + subSeason + ':' + subEpisode : id;
+  }
+  async function fetchStremioSubs() {
+    const key = stremioSubsKey();
+    if (!key) return [];
+    if (Object.prototype.hasOwnProperty.call(stremioSubsCache, key)) {
+      return stremioSubsCache[key];
+    }
+    const kind = subSeries ? 'series' : 'movie';
+    const url = 'https://opensubtitles-v3.strem.io/subtitles/' + kind
+      + '/' + key + '.json';
+    try {
+      const res = await fetch(url, { credentials: 'omit', cache: 'no-store' });
+      if (!res.ok) throw new Error('stremio ' + res.status);
+      const data = await res.json();
+      const list = (data && Array.isArray(data.subtitles))
+        ? data.subtitles : [];
+      stremioSubsCache[key] = list;
+      return list;
+    } catch (err) {
+      return [];
+    }
+  }
+  async function downloadSubStremio(code) {
+    const list = await fetchStremioSubs();
+    if (!list.length) return null;
+    const want = [code];
+    if (SUBS_STREMIO_ALIAS[code]) want.push(SUBS_STREMIO_ALIAS[code]);
+    const cands = list.filter(s => s && s.url
+      && want.indexOf(String(s.lang || '').toLowerCase()) >= 0);
+    for (const s of cands.slice(0, 3)) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(String(s.url), {
+            credentials: 'omit', cache: 'no-store',
+          });
+          if (!res.ok) throw new Error('stremio dl ' + res.status);
+          const text = await res.text();
+          let cues = parseVtt(srtToVtt(text));
+          if (!cues.length && /\[events\]/i.test(text)) cues = parseAss(text);
+          if (cues.length) return cues;
+        } catch (err) { /* повтор или следующий файл */ }
+      }
+    }
+    return null;
+  }
+  async function downloadSubLegacy(it) {
+    const urls = [];
+    const link = String(it.SubDownloadLink || '');
+    if (link.includes('/filead/')) {
+      urls.push(link.replace('/filead/', '/file/'));
+    }
+    urls.push(link);
+    let lastErr = null;
+    for (const u of urls) {
+      try {
+        const dl = await fetch(u, {
+          cache: 'no-store',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+        });
+        if (!dl.ok) throw new Error('download ' + dl.status);
+        if (/captcha/i.test(String(dl.url || ''))) throw new Error('captcha');
+        let bytes = new Uint8Array(await dl.arrayBuffer());
+        if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+          bytes = await gunzipBytes(bytes.buffer);
+        }
+        const head = new TextDecoder('utf-8')
+          .decode(bytes.slice(0, 300)).trim().toLowerCase();
+        if (head.indexOf('<!doctype') === 0 || head.indexOf('<html') === 0) {
+          throw new Error('html вместо субтитров');
+        }
+        const fmt = String(it.SubFormat || 'srt').toLowerCase();
+        const decoded = decodeSubtitle(bytes, it.SubEncoding);
+        let cues;
+        if (fmt === 'ass' || fmt === 'ssa') cues = parseAss(decoded);
+        else if (fmt === 'vtt') cues = parseVtt(decoded);
+        else cues = parseVtt(srtToVtt(decoded));
+        if (!cues.length) throw new Error('пустой файл');
+        return cues;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('download failed');
+  }
   async function loadSubTrack(code, force = false) {
     if (!code) return;
     if (!force && subCooldown[code] && Date.now() < subCooldown[code]) {
@@ -5003,70 +5107,66 @@
     renderSubs(nativeVideo.currentTime);
     try {
       let g = (subIndex && subIndex[code]) || null;
+      let searchFailed = false;
       if (!g || !g.items || !g.items.length) {
-        const found = groupByLang(await fetchSubSearch(
-          subSearchBase() + '/sublanguageid-' + code),
-          subSeries, subSeason, subEpisode)[code];
-        if (found) { g = found; if (subIndex) subIndex[code] = found; }
-      }
-      if (!g || !g.items || !g.items.length) {
-        subTracks[code] = { cues: null, state: 'none' };
-        renderSelectedLangs(); renderSubs(nativeVideo.currentTime);
-        return;
-      }
-      // Бережём лимит OpenSubtitles: только выбранный/популярный вариант и
-      // сначала прямой `/file/` (без «ad»), потом `/filead/`. Меньше запросов —
-      // меньше шанс captcha/лимита.
-      const chosen = subVariants[code] || g.best;
-      const ordered = [chosen];
-      let lastErr = null;
-      for (const it of ordered) {
         try {
-          const key = subImdb + '|' + code + '|' + variantKey(it);
-          let cues = subCache.get(key) || subLsGet(key);
-          if (cues) subCache.set(key, cues);
-          if (!cues) {
-            const urls = [];
-            const link = String(it.SubDownloadLink);
-            if (link.includes('/filead/')) {
-              urls.push(link.replace('/filead/', '/file/'));
-            }
-            urls.push(link);
-            let bytes = null;
-            for (const u of urls) {
-              try {
-                const dl = await fetch(u, {
-                  cache: 'no-store',
-                  credentials: 'omit',
-                  referrerPolicy: 'no-referrer',
-                });
-                if (!dl.ok) throw new Error('download ' + dl.status);
-                bytes = new Uint8Array(await dl.arrayBuffer());
-                break;
-              } catch (err) { /* следующий URL */ }
-            }
-            if (!bytes) throw new Error('download failed');
-            if (bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
-              bytes = await gunzipBytes(bytes.buffer);
-            }
-            const fmt = String(it.SubFormat || 'srt').toLowerCase();
-            const decoded = decodeSubtitle(bytes, it.SubEncoding);
-            if (fmt === 'ass' || fmt === 'ssa') cues = parseAss(decoded);
-            else if (fmt === 'vtt') cues = parseVtt(decoded);
-            else cues = parseVtt(srtToVtt(decoded));
-            if (!cues.length) throw new Error('пустой файл');
-            subCache.set(key, cues); subLsSet(key, cues);
-          }
-          delete subCooldown[code];
-          subVariants[code] = it;
-          subTracks[code] = { cues, state: 'ready' };
-          renderSelectedLangs(); applySubsStyle();
-          return;
-        } catch (err) {
-          lastErr = err;
+          const found = groupByLang(await fetchSubSearch(
+            subSearchBase() + '/sublanguageid-' + code),
+            subSeries, subSeason, subEpisode)[code];
+          if (found) { g = found; if (subIndex) subIndex[code] = found; }
+        } catch (err) { searchFailed = true; }
+      }
+      let cues = null;
+      let variant = null;
+      const cacheBase = subImdb + '|' + code + '|'
+        + (subSeries ? subSeason + '|' + subEpisode + '|' : '');
+      const fbKey = cacheBase + 'stremio';
+      if (g && g.items && g.items.length) {
+        // Бережём лимит OpenSubtitles: только выбранный/популярный вариант и
+        // сначала прямой `/file/` (без «ad»), потом `/filead/`.
+        const chosen = subVariants[code] || g.best;
+        variant = chosen;
+        const key = cacheBase + variantKey(chosen);
+        cues = subCache.get(key) || subLsGet(key);
+        if (cues) subCache.set(key, cues);
+        if (!cues) {
+          // Если в кэше уже лежит запасная дорожка — не дёргаем captcha снова.
+          cues = subCache.get(fbKey) || subLsGet(fbKey);
+          if (cues) subCache.set(fbKey, cues);
+        }
+        if (!cues) {
+          try {
+            cues = await downloadSubLegacy(chosen);
+            if (cues && cues.length) {
+              subCache.set(key, cues); subLsSet(key, cues);
+            } else cues = null;
+          } catch (err) { cues = null; }
         }
       }
-      throw lastErr || new Error('не удалось загрузить');
+      if (!cues || !cues.length) {
+        // Запасной путь (другой IP/прокси): Stremio OpenSubtitles v3.
+        cues = subCache.get(fbKey) || subLsGet(fbKey);
+        if (cues) subCache.set(fbKey, cues);
+        if (!cues) {
+          cues = await downloadSubStremio(code);
+          if (cues && cues.length) {
+            subCache.set(fbKey, cues); subLsSet(fbKey, cues);
+          }
+        }
+      }
+      if (!cues || !cues.length) {
+        if (!searchFailed && (!g || !g.items || !g.items.length)) {
+          subTracks[code] = { cues: null, state: 'none' };
+          renderSelectedLangs(); renderSubs(nativeVideo.currentTime);
+          return;
+        }
+        throw new Error('не удалось загрузить');
+      }
+      delete subCooldown[code];
+      if (variant) subVariants[code] = variant;
+      subTracks[code] = { cues, state: 'ready' };
+      renderSelectedLangs(); applySubsStyle();
+      return;
     } catch (err) {
       subCooldown[code] = Date.now() + 45000;
       subTracks[code] = { cues: null, state: 'error' };
@@ -5335,7 +5435,7 @@
     if (tr && tr.state === 'error') {
       const hint = document.createElement('div');
       hint.className = 'subs-lang-empty';
-      hint.textContent = 'Не удалось скачать. OpenSubtitles мог запросить проверку (captcha) или упереться в лимит по IP — попробуйте позже, смените сеть/VPN или выберите другую дорожку.';
+      hint.textContent = 'Не удалось скачать. OpenSubtitles мог запросить проверку (captcha) или упереться в лимит по IP, запасной источник тоже не ответил — попробуйте позже, смените сеть/VPN или выберите другую дорожку.';
       block.appendChild(hint);
       const retry = document.createElement('button');
       retry.type = 'button';
