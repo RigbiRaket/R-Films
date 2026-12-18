@@ -2867,7 +2867,10 @@
   //  В WebView (особенно Telegram/iOS) программный play() часто
   //  отклоняется с NotAllowedError — тогда показываем крупную кнопку.
   // ============================================================
-  function showBigPlay() { bigPlay.classList.remove('hidden'); }
+  function showBigPlay() {
+    hideCenterStatus();   // не показываем два «плея» одновременно
+    bigPlay.classList.remove('hidden');
+  }
   function hideBigPlay() { bigPlay.classList.add('hidden'); }
   function autoplay() {
     const p = nativeVideo.play();
@@ -2876,7 +2879,7 @@
     }
     return p;
   }
-  bigPlay.addEventListener('click', () => { autoplay(); });
+  bigPlay.addEventListener('click', () => { hideCenterStatus(); autoplay(); });
   nativeVideo.addEventListener('play', hideBigPlay);
 
   // ============================================================
@@ -2887,6 +2890,8 @@
   const centerStatusPause = centerStatus.querySelector('.cs-pause');
   let centerStatusTimer = null;
   function showCenterStatus(kind) {
+    // Большая кнопка «пуск» уже в центре — не дублируем её индикатором.
+    if (kind === 'play' && !bigPlay.classList.contains('hidden')) return;
     centerStatusPlay.classList.toggle('hidden', kind !== 'play');
     centerStatusPause.classList.toggle('hidden', kind !== 'pause');
     centerStatus.classList.add('show');
@@ -2905,6 +2910,7 @@
     if (nativeVideo.ended) return;   // конец ролика — это не «пауза»
     if (nativeVideo.classList.contains('hidden')) return;
     if (settingsOpen) return;        // 10.5-fix: не проступаем поверх настроек
+    if (!bigPlay.classList.contains('hidden')) { hideCenterStatus(); return; }
     showCenterStatus('play');
   });
   nativeVideo.addEventListener('ended', hideCenterStatus);
@@ -3499,7 +3505,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.44.6';
+  const PLAYER_UI_VERSION = '2.44.7';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -5207,6 +5213,16 @@
   // ---- Рендер и позиция --------------------------------------------------
   function subFontBase() {
     const h = playerContainer.clientHeight || 0;
+    const w = playerContainer.clientWidth || 0;
+    const coarse = !!(window.matchMedia
+      && window.matchMedia('(pointer: coarse)').matches);
+    if (coarse) {
+      // На телефоне/тач-устройстве субтитры компактнее: ~3.2% ширины и ~5.5%
+      // высоты плеера, но не меньше 11 и не больше 20 px.
+      const byW = Math.round(w * 0.032);
+      const byH = Math.round(h * 0.055);
+      return Math.max(11, Math.min(20, Math.min(byW || byH, byH || byW)));
+    }
     return Math.max(14, Math.min(46, Math.round(h * 0.045)));
   }
   function subsControlsShown() {
