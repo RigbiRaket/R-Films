@@ -488,6 +488,39 @@
   .dl-btn:active { transform: scale(0.94); }
   .dl-btn svg { width: 20px; height: 20px; }
 
+  /* Переключатель «Оригинальный плеер ↔ Наш плеер» (если есть &fallback=). */
+  .switch-player-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    height: 40px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    z-index: 40;
+    backdrop-filter: blur(8px);
+    transition: background 0.15s, color 0.15s, transform 0.15s;
+  }
+  .player-container.has-download .switch-player-btn { right: 64px; }
+  .switch-player-btn:hover { background: rgba(40, 42, 50, 0.9); color: var(--accent); }
+  .switch-player-btn:active { transform: scale(0.96); }
+  .switch-player-btn svg { width: 16px; height: 16px; flex: 0 0 auto; }
+  .player-container.locked .switch-player-btn { display: none !important; }
+  @media (hover: none), (pointer: coarse) {
+    .switch-player-btn { height: 40px; }
+  }
+
   /* Speed/Seek Drag Indicator */
   .speed-drag-indicator {
     position: absolute;
@@ -2202,6 +2235,17 @@
         </svg>
       </a>
 
+      <button class="switch-player-btn hidden" id="switchPlayerBtn" type="button"
+              title="Оригинальный плеер" aria-label="Оригинальный плеер">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="17 1 21 5 17 9"/>
+          <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+          <polyline points="7 23 3 19 7 15"/>
+          <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+        </svg>
+        <span id="switchPlayerText">Оригинальный плеер</span>
+      </button>
+
       <button class="big-play hidden" id="bigPlay" title="Воспроизвести" aria-label="Воспроизвести">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.5 5v14l11-7z"/><circle class="p-dot" cx="10.2" cy="12" r="2.1"/></svg>
       </button>
@@ -2635,6 +2679,8 @@
   const seekPreviewTime  = $('seekPreviewTime');
   const lockBtn          = $('lockBtn');
   const downloadBtn      = $('downloadBtn');
+  const switchPlayerBtn  = $('switchPlayerBtn');
+  const switchPlayerText = $('switchPlayerText');
   const titleBar         = $('titleBar');
   const filmLogo         = $('filmLogo');
   const topbar           = $('topbar');
@@ -2753,6 +2799,7 @@
   let audioNames = [];  // подписи озвучек из ссылки (&audio=...)
   let fallbackUrl = '';  // запасной iframe источника (&fallback=...; §13)
   let fallbackUsed = false;  // фолбэк уже применён — не зацикливаемся
+  let pendingSwitchReturn = null; // {t, paused, waiting} — вернуться из ориг. плеера
   // §3.1: мягкие субтитры — свой рендер, несколько языков, стиль.
   let subImdb = '';          // IMDb-ID из &imdb= (цифры)
   let subsOn = false;        // включены ли субтитры (мастер)
@@ -2964,7 +3011,11 @@
   });
   errorFallbackBtn.addEventListener('click', () => {
     hideErrorOverlay();
-    if (fallbackUrl) { fallbackUsed = true; playEmbed(fallbackUrl); }
+    if (fallbackUrl) {
+      pendingSwitchReturn = null;
+      fallbackUsed = true;
+      playEmbed(fallbackUrl);
+    }
   });
   errorNextBtn.addEventListener('click', () => {
     hideErrorOverlay();
@@ -3536,7 +3587,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.44.10';
+  const PLAYER_UI_VERSION = '2.45.0';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -3806,6 +3857,10 @@
   // Шаг 1.2: после клика по «Скачать» снимаем фокус — иначе Space снова
   // срабатывает по ссылке и мешает паузе/воспроизведению.
   downloadBtn.addEventListener('click', () => setTimeout(() => downloadBtn.blur(), 0));
+  if (switchPlayerBtn) switchPlayerBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    switchPlayerMode();
+  });
   
   manualUrlInput.addEventListener('input', () => {
     copyInputBtn.classList.toggle('hidden', !manualUrlInput.value.trim());
@@ -4288,6 +4343,7 @@
           // Шаг 3.1: автостарт, но с большой кнопкой, если WebView запретил play().
           if (typeof autoplay === 'function') autoplay();
           else nativeVideo.play().catch(() => {});
+          applySwitchReturn();
           if (data?.levels) buildQualityMenu(hls, data.levels);
           buildAudioMenu(hls, hls.audioTracks);
           applySiblingResume();
@@ -4367,6 +4423,7 @@
       return;
     }
     fallbackUsed = true;
+    pendingSwitchReturn = null;
     showToast('Источник ограничил прямой поток — открываю плеер источника');
     playEmbed(fallbackUrl);
   }
@@ -4469,6 +4526,7 @@
         // Шаг 3.1: автостарт, иначе — большая кнопка (WebView блокирует play()).
         if (typeof autoplay === 'function') autoplay();
         else nativeVideo.play().catch(()=>{});
+        applySwitchReturn();
       }
     }, { once: true });
     // §13: нативный HLS (Safari) не отдал поток — уходим на запасной iframe.
@@ -4497,6 +4555,7 @@
       // Шаг 3.1: автостарт, иначе — большая кнопка (WebView блокирует play()).
       if (typeof autoplay === 'function') autoplay();
       else nativeVideo.play().catch(()=>{});
+      applySwitchReturn();
     }, { once: true });
     nativeVideo.addEventListener('error', () => {
       if (myId !== playbackId) return;
@@ -4538,6 +4597,84 @@
     }
     updatePipButton();   // Шаг 6.2: PiP доступен только для своего <video>
     updateBotSaveButton();   // 9.7b: дискета только для своего <video>
+    updateSwitchBtn();
+  }
+
+  // Переключатель «Оригинальный плеер ↔ Наш плеер» (если есть fallback).
+  function updateSwitchBtn() {
+    if (!switchPlayerBtn) return;
+    const hasDownload = !!(downloadBtn &&
+      !downloadBtn.classList.contains('hidden'));
+    playerContainer.classList.toggle('has-download', hasDownload);
+    const inEmbed = playerContainer.classList.contains('embed-mode');
+    const show = !!fallbackUrl &&
+      (inEmbed || !nativeVideo.classList.contains('hidden'));
+    switchPlayerBtn.classList.toggle('hidden', !show);
+    if (!show) return;
+    const title = inEmbed ? 'Вернуться в наш плеер'
+      : 'Открыть оригинальный плеер источника';
+    switchPlayerBtn.title = title;
+    switchPlayerBtn.setAttribute('aria-label', title);
+    if (switchPlayerText) {
+      switchPlayerText.textContent = inEmbed ? 'Наш плеер' : 'Оригинальный плеер';
+    }
+  }
+  function applySwitchReturn() {
+    const r = pendingSwitchReturn;
+    if (!r) return;
+    const hasMeta = nativeVideo.readyState >= 1 ||
+      (isFinite(nativeVideo.duration) && nativeVideo.duration > 0);
+    if (!hasMeta) {
+      if (!r.waiting) {
+        r.waiting = true;
+        nativeVideo.addEventListener('loadedmetadata', applySwitchReturn,
+          { once: true });
+      }
+      return;
+    }
+    pendingSwitchReturn = null;
+    if (r.t > 0) {
+      try {
+        if (isFinite(nativeVideo.duration) && nativeVideo.duration > 0) {
+          seekToTime(r.t);
+        } else {
+          nativeVideo.currentTime = r.t;
+        }
+      } catch (e) {}
+    }
+    if (r.paused) {
+      setTimeout(() => {
+        try { nativeVideo.pause(); hideBigPlay(); } catch (e) {}
+      }, 60);
+    }
+  }
+  function switchPlayerMode() {
+    if (!fallbackUrl) return;
+    const inEmbed = playerContainer.classList.contains('embed-mode');
+    if (inEmbed) {
+      if (!currentUrl) return;
+      showToast('Возвращаю наш плеер');
+      loadFromUrl(currentUrl, true);
+      return;
+    }
+    const t = Number.isFinite(nativeVideo.currentTime)
+      ? nativeVideo.currentTime : 0;
+    const paused = nativeVideo.paused || nativeVideo.ended;
+    pendingSwitchReturn = { t, paused, waiting: false };
+    fallbackUsed = true;
+    showToast('Открываю оригинальный плеер');
+    playEmbed(fallbackUrl);
+  }
+  function isHlsUrl(url) {
+    return /\.m3u8(\?|#|$)/i.test(String(url || ''));
+  }
+  function isDirectMediaUrl(url) {
+    try {
+      const p = new URL(String(url || ''), location.href).pathname.toLowerCase();
+      return /\.(mp4|webm|mkv|m4v|mov)$/.test(p);
+    } catch (e) {
+      return /\.(mp4|webm|mkv|m4v|mov)(\?|#|$)/i.test(String(url || ''));
+    }
   }
 
   function stopPlayback() {
@@ -4572,10 +4709,11 @@
     updatePipButton();
   }
 
-  function loadFromUrl(rawUrl) {
+  function loadFromUrl(rawUrl, keepSwitchReturn = false) {
     const url = normalizeUrl(rawUrl);
     let parsed;
     try { parsed = new URL(url); } catch { return showToast('Некорректная ссылка', { error: true }); }
+    if (!keepSwitchReturn) pendingSwitchReturn = null;
     pendingEpisodeSeek = null;   // 8.x-fix: новая загрузка сбрасывает отложенную перемотку
     pendingSiblingResume = null; // §3.2: новая пользовательская ссылка — без чужой позиции
     currentUrl = url;
@@ -7204,10 +7342,18 @@
     // `.m3u8` в download бот не кладёт (`make_stream` это запрещает), но
     // подстраховываемся здесь той же проверкой, что `is_hls` в боте.
     const download = params.get('download');
-    if (download && !/\.m3u8(\?|#|$)/i.test(download)) {
-      downloadBtn.href = download;
+    let directDownload = '';
+    if (download && !isHlsUrl(download)) {
+      directDownload = download;
+    } else if (!download && embed && isDirectMediaUrl(embed)) {
+      // Прямой MP4/WebM в &embed= (например, Mail.ru) — тоже можно скачать.
+      directDownload = embed;
+    }
+    if (directDownload) {
+      downloadBtn.href = directDownload;
       downloadBtn.classList.remove('hidden');
     }
+    updateSwitchBtn();
     // U26: навигация серий (вариант D) — id тайтла, база catalog-api и
     // текущие сезон/серия; список серий подтянет `loadEpisodeNav`.
     const cid = params.get('cid');
