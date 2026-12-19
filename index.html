@@ -1618,39 +1618,8 @@
     background: transparent;
     color: #fff;
   }
-  /* Кнопки, убранные с полосы под шестерёнку: живут в настройках и продолжают
-     работать. */
-  .settings-shelf { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
-  .settings-packed-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 5px 8px;
-    border-radius: 8px;
-    background: rgba(255,255,255,0.06);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .settings-packed-item > .packed-label { flex: 1 1 auto; min-width: 0; }
-  .settings-packed-item .ctrl-btn { width: 34px; height: 34px; flex-shrink: 0; }
-  .settings-packed-item .volume-wrap {
-    flex: 1 1 auto;
-    display: flex !important;
-    gap: 6px;
-    min-width: 0;
-  }
-  .settings-packed-item .volume-wrap .ctrl-btn { width: 34px; height: 34px; }
-  .settings-packed-item .volume-slider {
-    display: block !important;
-    width: 100%;
-    min-width: 60px;
-    height: 5px;
-    margin: 0 8px 0 0;
-    opacity: 1 !important;
-    pointer-events: auto !important;
-    flex: 1 1 auto;
-  }
+  /* Кнопки, убранные с полосы (скрыты до возвращения в настройке кнопок). */
+  .player-container .packed-away { display: none !important; }
   /* 10.12: цветные акценты в значках (зелёный — «акцент» плеера):
      центр «шестерёнки» настроек, квадратик PiP и средние штрихи «театра». */
   #settingsBtn svg .g-center { fill: var(--accent); stroke: none; }
@@ -1927,21 +1896,22 @@
     padding-top: 8px;
   }
   .bar-toggle-chips {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px;
   }
   .bar-toggle-chips button {
-    width: auto;
+    width: 100%;
     height: auto;
+    min-height: 26px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 4px 8px;
+    padding: 4px 6px;
     border-radius: 6px;
     font-size: 11px;
     font-weight: 600;
-    line-height: 1.2;
+    line-height: 1.15;
     text-align: center;
     white-space: normal;
   }
@@ -2817,11 +2787,6 @@
                 </div>
               </div>
             </div>
-            <!-- Сюда складываются кнопки, убранные с полосы (функции остаются доступны). -->
-            <div class="settings-subblock hidden" id="packedControlsBlock">
-              <div class="settings-title settings-title-sub">Под шестерёнкой</div>
-              <div class="settings-shelf" id="packedBarControls"></div>
-            </div>
             <label class="settings-toggle">
               <span>Ambient-подсветка</span>
               <input type="checkbox" id="ambientToggle" checked>
@@ -3171,8 +3136,6 @@
   const barButtonsBody   = $('barButtonsBody');
   const barButtonToggles = $('barButtonToggles');
   const barControlToggles = $('barControlToggles');
-  const packedBarControls = $('packedBarControls');
-  const packedControlsBlock = $('packedControlsBlock');
   const manualForm       = $('manualForm');
   const inputToggleBtn   = $('inputToggleBtn');
   const manualUrlInput   = $('manualUrl');
@@ -3986,7 +3949,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.12';
+  const PLAYER_UI_VERSION = '2.45.13';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4078,8 +4041,7 @@
     { key: 'theater', label: 'Театр', get: () => theaterBtn },
     { key: 'fullscreen', label: 'На весь экран', get: () => fullscreenBtn },
   ];
-  let packedControlKeys = [];   // ключи кнопок, убранных с полосы в настройки
-  const packedControlSlots = new Map();
+  let packedControlKeys = [];   // ключи кнопок, скрытых с полосы
 
   function setClassIfNeeded(el, cls, on) {
     if (el && el.classList.contains(cls) !== !!on) el.classList.toggle(cls, !!on);
@@ -4233,7 +4195,7 @@
       b.type = 'button';
       b.dataset.barControlKey = cfg.key;
       b.textContent = cfg.label;
-      b.title = 'Показывать на полосе (выключить — убрать под шестерёнку)';
+      b.title = 'Показывать на полосе (выключить — скрыть с полосы)';
       b.setAttribute('aria-pressed', 'true');
       barControlToggles.appendChild(b);
     });
@@ -4248,10 +4210,6 @@
         obs.observe(ctrlRowEl,
                     { subtree: true, attributes: true, attributeFilter: ['class'] });
       }
-      if (packedBarControls) {
-        obs.observe(packedBarControls,
-                    { subtree: true, attributes: true, attributeFilter: ['class'] });
-      }
     } catch (e) {}
   }
   function controlAvailable(cfg) {
@@ -4259,67 +4217,26 @@
     return !!el && !el.classList.contains('hidden');
   }
   function syncPackedVisibility() {
-    if (barControlToggles) {
-      PACKABLE_CONTROLS.forEach(cfg => {
-        const b = barControlToggles.querySelector(
-          `button[data-bar-control-key="${cfg.key}"]`);
-        if (!b) return;
-        const avail = controlAvailable(cfg);
-        const onBar = !packedControlKeys.includes(cfg.key);
-        setClassIfNeeded(b, 'hidden', !avail);
-        setClassIfNeeded(b, 'active', avail && onBar);
-        b.setAttribute('aria-pressed', avail && onBar ? 'true' : 'false');
-      });
-    }
-    if (packedBarControls) {
-      packedBarControls.querySelectorAll('.settings-packed-item').forEach(item => {
-        const cfg = PACKABLE_CONTROLS.find(c => c.key === item.dataset.packedKey);
-        const el = cfg && cfg.get();
-        setClassIfNeeded(item, 'hidden', !el || el.classList.contains('hidden'));
-      });
-    }
-    if (packedControlsBlock && packedBarControls) {
-      const visible = !!packedBarControls.querySelector(
-        '.settings-packed-item:not(.hidden)');
-      setClassIfNeeded(packedControlsBlock, 'hidden', !visible);
-    }
+    if (!barControlToggles) return;
+    PACKABLE_CONTROLS.forEach(cfg => {
+      const b = barControlToggles.querySelector(
+        `button[data-bar-control-key="${cfg.key}"]`);
+      if (!b) return;
+      const avail = controlAvailable(cfg);
+      const onBar = !packedControlKeys.includes(cfg.key);
+      setClassIfNeeded(b, 'hidden', !avail);
+      setClassIfNeeded(b, 'active', avail && onBar);
+      b.setAttribute('aria-pressed', avail && onBar ? 'true' : 'false');
+    });
   }
   function applyPackedControls() {
     initBarControlControls();
-    if (barControlToggles) {
-      syncPackedVisibility();
-    }
-    if (packedBarControls) {
-      PACKABLE_CONTROLS.forEach(cfg => {
-        const el = cfg.get();
-        if (!el) return;
-        const packed = packedControlKeys.includes(cfg.key);
-        let meta = packedControlSlots.get(cfg.key);
-        if (packed) {
-          if (!meta) {
-            const slot = document.createComment('bar-slot:' + cfg.key);
-            if (el.parentNode) el.parentNode.insertBefore(slot, el);
-            const item = document.createElement('div');
-            item.className = 'settings-packed-item';
-            item.dataset.packedKey = cfg.key;
-            const label = document.createElement('span');
-            label.className = 'packed-label';
-            label.textContent = cfg.label;
-            item.appendChild(label);
-            packedBarControls.appendChild(item);
-            meta = { slot, item };
-            packedControlSlots.set(cfg.key, meta);
-          }
-          if (el.parentNode !== meta.item) meta.item.appendChild(el);
-        } else if (meta) {
-          if (meta.slot.parentNode) meta.slot.parentNode.insertBefore(el, meta.slot);
-          else if (ctrlRowEl) ctrlRowEl.appendChild(el);
-          meta.slot.remove();
-          meta.item.remove();
-          packedControlSlots.delete(cfg.key);
-        }
-      });
-    }
+    PACKABLE_CONTROLS.forEach(cfg => {
+      const el = cfg.get();
+      if (!el) return;
+      const packed = packedControlKeys.includes(cfg.key);
+      setClassIfNeeded(el, 'packed-away', packed);
+    });
     syncPackedVisibility();
   }
   function togglePackedControl(key) {
