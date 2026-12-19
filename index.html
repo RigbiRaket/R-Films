@@ -3825,7 +3825,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.6';
+  const PLAYER_UI_VERSION = '2.45.7';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -5140,27 +5140,77 @@
     updateUnderPlayerLayout();
     positionDownloadOptions();
   }
-  function setupDownloadVariants(raw) {
-    dlVariants = [];
-    if (raw) {
+  function parseDlvVariants(raw) {
+    let arr = null;
+    if (typeof raw === 'string' && raw.charAt(0) === '~') {
+      // Компактный формат бота: ~base64url([общий_фрагмент, [[озвучка, [[q, до, после], ...]], ...]]).
       try {
-        const arr = JSON.parse(raw);
-        if (Array.isArray(arr)) {
-          const seen = new Set();
-          for (const it of arr) {
-            if (!it || typeof it !== 'object') continue;
-            const u = String(it.u || '').trim();
-            if (!u || isHlsUrl(u) || seen.has(u)) continue;
-            seen.add(u);
-            dlVariants.push({
-              voice: String(it.v || '').trim() || 'Озвучка',
-              quality: String(it.q || '').trim() || 'MP4',
-              url: u,
-            });
+        const b64 = raw.slice(1).replace(/-/g, '+').replace(/_/g, '/');
+        const padded = b64 + '='.repeat((4 - b64.length % 4) % 4);
+        const bin = atob(padded);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        let text = '';
+        try { text = new TextDecoder('utf-8').decode(bytes); }
+        catch (e) {
+          let esc = '';
+          for (let i = 0; i < bytes.length; i++) {
+            esc += '%' + bytes[i].toString(16).padStart(2, '0');
+          }
+          text = decodeURIComponent(esc);
+        }
+        const data = JSON.parse(text);
+        if (Array.isArray(data) && data.length >= 2) {
+          const common = String(data[0] || '');
+          arr = [];
+          for (const grp of (Array.isArray(data[1]) ? data[1] : [])) {
+            if (!Array.isArray(grp) || grp.length < 2) continue;
+            const voice = String(grp[0] || '');
+            for (const it of (Array.isArray(grp[1]) ? grp[1] : [])) {
+              if (!Array.isArray(it) || it.length < 3) continue;
+              arr.push({
+                v: voice, q: String(it[0] || ''),
+                u: String(it[1] || '') + common + String(it[2] || ''),
+              });
+            }
           }
         }
-      } catch (e) { dlVariants = []; }
+      } catch (e) { arr = null; }
+    } else if (raw) {
+      try { arr = JSON.parse(raw); }
+      catch (e) {
+        // Старый длинный JSON мог обрезаться (лимит 2048) — спасаем целые
+        // объекты вариантов, чтобы качество всё равно было доступно.
+        arr = [];
+        const re = /\{[^{}]*\}/g;
+        let m;
+        while ((m = re.exec(raw))) {
+          try {
+            const o = JSON.parse(m[0]);
+            if (o && o.u) arr.push(o);
+          } catch (_) {}
+        }
+      }
     }
+    const out = [];
+    const seen = new Set();
+    if (Array.isArray(arr)) {
+      for (const it of arr) {
+        if (!it || typeof it !== 'object') continue;
+        const u = String(it.u || '').trim();
+        if (!u || isHlsUrl(u) || seen.has(u)) continue;
+        seen.add(u);
+        out.push({
+          voice: String(it.v || '').trim() || 'Озвучка',
+          quality: String(it.q || '').trim() || 'MP4',
+          url: u,
+        });
+      }
+    }
+    return out;
+  }
+  function setupDownloadVariants(raw) {
+    dlVariants = parseDlvVariants(raw);
     if (!dlVariants.length) {
       if (downloadQualityWrap) downloadQualityWrap.classList.add('hidden');
       if (downloadVoiceWrap) downloadVoiceWrap.classList.add('hidden');
