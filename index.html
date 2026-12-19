@@ -381,7 +381,6 @@
   /* Скрываем весь кастомный UI в embed-режиме */
   .player-container.embed-mode .controls,
   .player-container.embed-mode .lock-btn,
-  .player-container.embed-mode .dl-btn,
   .player-container.embed-mode .big-play,
   .player-container.embed-mode .error-overlay,
   .player-container.embed-mode .resume-pill,
@@ -464,40 +463,24 @@
     pointer-events: none;
   }
 
-  /* Шаг 1.2: кнопка «Скачать» (прямой поток `&download=`).
-     Оверлей в правом верхнем углу — не участвует в ширине нижней панели. */
-  .dl-btn {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    width: 40px;
-    height: 40px;
-    background: var(--panel);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 8px;
-    color: #fff;
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    z-index: 30;
-    text-decoration: none;
-    backdrop-filter: blur(8px);
-    transition: background 0.15s, color 0.15s, transform 0.15s;
+  /* Панель действий над плеером: оригинальный плеер, скачивание, качество/озвучка. */
+  .player-toolbar {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px 10px;
   }
-  .dl-btn:hover { background: rgba(40, 42, 50, 0.9); color: var(--accent); }
-  .dl-btn:active { transform: scale(0.94); }
-  .dl-btn svg { width: 20px; height: 20px; }
-
-  /* Переключатель «Оригинальный плеер ↔ Наш плеер» (если есть &fallback=). */
-  .switch-player-btn {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    height: 40px;
-    padding: 0 10px;
+  body.theater .player-toolbar { display: none !important; }
+  .player-toolbar .dl-btn,
+  .player-toolbar .switch-player-btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
+    height: 34px;
+    padding: 0 11px;
     background: var(--panel);
     border: 1px solid rgba(255,255,255,0.1);
     border-radius: 8px;
@@ -507,18 +490,57 @@
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
+    text-decoration: none;
     cursor: pointer;
-    z-index: 40;
     backdrop-filter: blur(8px);
     transition: background 0.15s, color 0.15s, transform 0.15s;
   }
-  .player-container.has-download .switch-player-btn { right: 64px; }
-  .switch-player-btn:hover { background: rgba(40, 42, 50, 0.9); color: var(--accent); }
-  .switch-player-btn:active { transform: scale(0.96); }
-  .switch-player-btn svg { width: 16px; height: 16px; flex: 0 0 auto; }
-  .player-container.locked .switch-player-btn { display: none !important; }
+  .player-toolbar .dl-btn:hover,
+  .player-toolbar .switch-player-btn:hover {
+    background: rgba(40, 42, 50, 0.9); color: var(--accent);
+  }
+  .player-toolbar .dl-btn:active,
+  .player-toolbar .switch-player-btn:active { transform: scale(0.96); }
+  .player-toolbar .dl-btn svg,
+  .player-toolbar .switch-player-btn svg { width: 16px; height: 16px; flex: 0 0 auto; }
+  .tool-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .tool-select select {
+    height: 34px;
+    max-width: 180px;
+    padding: 0 24px 0 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.16);
+    background-color: rgba(255,255,255,0.06);
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23ffffff'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpolyline%20points='6%209%2012%2015%2018%209'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 11px;
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+    outline: none;
+  }
+  .tool-select select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-dim);
+  }
+  .tool-select option { background: #1b1b1b; color: #fff; }
   @media (hover: none), (pointer: coarse) {
-    .switch-player-btn { height: 40px; }
+    .player-toolbar .dl-btn,
+    .player-toolbar .switch-player-btn,
+    .tool-select select { height: 40px; }
   }
 
   /* Speed/Seek Drag Indicator */
@@ -2096,7 +2118,7 @@
        10.6-fix: но теперь — вместе с интерфейсом (`controls-visible`), а не всегда:
        иначе «замочек» висел на экране постоянно и не исчезал в фуллскрине. */
     /* Крупные тап-зоны у overlay-кнопок (≥44px). */
-    .lock-btn, .dl-btn { width: 44px; height: 44px; }
+    .lock-btn { width: 44px; height: 44px; }
     .lock-btn svg { width: 20px; height: 20px; }
     .settings-options button { padding: 9px 14px; }
     /* Шаг 7.1-fix: тап-зоны нижней строки ≥40px (10.12: чуть компактнее). */
@@ -2110,7 +2132,7 @@
     /* Шаг 2.4: гасим «залипающий» hover после тапа. */
     .ctrl-btn:hover { background: transparent; color: #fff; }
     .settings-options button:hover { background: rgba(255,255,255,0.06); }
-    .lock-btn:hover, .dl-btn:hover { background: var(--panel); color: #fff; }
+    .lock-btn:hover { background: var(--panel); color: #fff; }
   }
   /* Шаг 6.4: системное «меньше движения» — гасим анимации и переходы. */
   @media (prefers-reduced-motion: reduce) {
@@ -2161,6 +2183,37 @@
       <span id="sourceChipText"></span>
     </div>
   </header>
+
+  <!-- Действия над плеером: переключатель источника, скачивание, качество/озвучка. -->
+  <div class="player-toolbar hidden" id="playerToolbar">
+    <button class="switch-player-btn hidden" id="switchPlayerBtn" type="button"
+            title="Оригинальный плеер" aria-label="Оригинальный плеер">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="17 1 21 5 17 9"/>
+        <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+        <polyline points="7 23 3 19 7 15"/>
+        <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+      </svg>
+      <span id="switchPlayerText">Оригинальный плеер</span>
+    </button>
+    <a class="dl-btn hidden" id="downloadBtn" href="#" download
+       target="_blank" rel="noopener" title="Скачать видео" aria-label="Скачать видео">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      <span>Скачать</span>
+    </a>
+    <label class="tool-select hidden" id="qualitySelectWrap" title="Качество">
+      <span>Качество</span>
+      <select id="qualitySelect" aria-label="Качество"></select>
+    </label>
+    <label class="tool-select hidden" id="audioSelectWrap" title="Озвучка">
+      <span>Озвучка</span>
+      <select id="audioSelect" aria-label="Озвучка"></select>
+    </label>
+  </div>
 
   <div class="player-outer" id="playerOuter">
     <div class="player-container" id="playerContainer">
@@ -2226,25 +2279,7 @@
         </svg>
       </button>
 
-      <a class="dl-btn hidden" id="downloadBtn" href="#" download
-         target="_blank" rel="noopener" title="Скачать видео" aria-label="Скачать видео">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="7 10 12 15 17 10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
-        </svg>
-      </a>
 
-      <button class="switch-player-btn hidden" id="switchPlayerBtn" type="button"
-              title="Оригинальный плеер" aria-label="Оригинальный плеер">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="17 1 21 5 17 9"/>
-          <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-          <polyline points="7 23 3 19 7 15"/>
-          <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-        </svg>
-        <span id="switchPlayerText">Оригинальный плеер</span>
-      </button>
 
       <button class="big-play hidden" id="bigPlay" title="Воспроизвести" aria-label="Воспроизвести">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.5 5v14l11-7z"/><circle class="p-dot" cx="10.2" cy="12" r="2.1"/></svg>
@@ -2678,9 +2713,14 @@
   const seekPreview      = $('seekPreview');
   const seekPreviewTime  = $('seekPreviewTime');
   const lockBtn          = $('lockBtn');
+  const playerToolbar    = $('playerToolbar');
   const downloadBtn      = $('downloadBtn');
   const switchPlayerBtn  = $('switchPlayerBtn');
   const switchPlayerText = $('switchPlayerText');
+  const qualitySelectWrap = $('qualitySelectWrap');
+  const qualitySelect    = $('qualitySelect');
+  const audioSelectWrap  = $('audioSelectWrap');
+  const audioSelect      = $('audioSelect');
   const titleBar         = $('titleBar');
   const filmLogo         = $('filmLogo');
   const topbar           = $('topbar');
@@ -3587,7 +3627,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.0';
+  const PLAYER_UI_VERSION = '2.45.1';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -3861,6 +3901,30 @@
     e.stopPropagation();
     switchPlayerMode();
   });
+  if (qualitySelect) qualitySelect.addEventListener('change', () => {
+    const hls = currentHls;
+    if (!hls) return;
+    const v = parseInt(qualitySelect.value, 10);
+    if (v === -1) {
+      hls.currentLevel = -1;
+      setActiveLevel(-1);
+      savePrefs({ level: 'Auto' });
+    } else {
+      const opt = qualitySelect.options[qualitySelect.selectedIndex];
+      const label = opt ? opt.textContent : '';
+      hls.currentLevel = v;
+      setActiveLevel(v);
+      savePrefs({ level: label });
+    }
+  });
+  if (audioSelect) audioSelect.addEventListener('change', () => {
+    const hls = currentHls;
+    if (!hls) return;
+    const i = parseInt(audioSelect.value, 10);
+    if (!Number.isFinite(i)) return;
+    const opt = audioSelect.options[audioSelect.selectedIndex];
+    selectAudio(hls, i, opt ? opt.textContent : '');
+  });
   
   manualUrlInput.addEventListener('input', () => {
     copyInputBtn.classList.toggle('hidden', !manualUrlInput.value.trim());
@@ -3935,6 +3999,21 @@
       qualityOptions.appendChild(btn);
     }
     qualitySection.classList.toggle('hidden', items.length <= 1);
+    // Зеркало выбора качества в панели над плеером.
+    if (qualitySelect) {
+      qualitySelect.innerHTML = '';
+      const autoOpt = document.createElement('option');
+      autoOpt.value = '-1'; autoOpt.textContent = 'Auto';
+      qualitySelect.appendChild(autoOpt);
+      for (const { i, label } of items) {
+        const opt = document.createElement('option');
+        opt.value = String(i); opt.textContent = label;
+        qualitySelect.appendChild(opt);
+      }
+    }
+    if (qualitySelectWrap) {
+      qualitySelectWrap.classList.toggle('hidden', items.length <= 1);
+    }
     // Шаг 4.3: вспоминаем выбранное качество этого тайтла.
     const saved = store.read(titleKey(), null);
     if (saved && saved.level && saved.level !== 'Auto') {
@@ -3942,8 +4021,12 @@
         .find(b => b.textContent === saved.level && b.dataset.level !== '-1');
       if (btn) { hls.currentLevel = parseInt(btn.dataset.level, 10); setActiveLevel(btn.dataset.level); }
     }
+    if (qualitySelect) qualitySelect.value = String(
+      hls.currentLevel != null ? hls.currentLevel : -1);
+    updateSwitchBtn();
   }
   function setActiveLevel(idx) {
+    if (qualitySelect) qualitySelect.value = String(idx);
     qualityOptions.querySelectorAll('button').forEach(b => {
       const on = b.dataset.level === String(idx);
       b.classList.toggle('active', on);
@@ -3983,6 +4066,9 @@
     const visible = list.map((tr, i) => i).filter(i => !audioTrackHidden(i));
     if (visible.length <= 1) {
       audioSection.classList.add('hidden');
+      if (audioSelect) audioSelect.innerHTML = '';
+      if (audioSelectWrap) audioSelectWrap.classList.add('hidden');
+      updateSwitchBtn();
       return;
     }
     visible.forEach(i => {
@@ -3995,6 +4081,17 @@
       btn.addEventListener('click', () => selectAudio(hls, i, label));
       audioOptions.appendChild(btn);
     });
+    // Зеркало выбора озвучки в панели над плеером.
+    if (audioSelect) {
+      audioSelect.innerHTML = '';
+      visible.forEach(i => {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = audioTrackLabel(list[i], i);
+        audioSelect.appendChild(opt);
+      });
+    }
+    if (audioSelectWrap) audioSelectWrap.classList.remove('hidden');
     audioSection.classList.remove('hidden');
     // Шаг 4.3: вспоминаем выбранную озвучку этого тайтла.
     const savedAudio = (store.read(titleKey(), null) || {}).audio;
@@ -4002,8 +4099,10 @@
       .find(b => b.textContent === savedAudio);
     if (pick) selectAudio(hls, parseInt(pick.dataset.track, 10), pick.textContent);
     else selectAudio(hls, hls.audioTrack);
+    updateSwitchBtn();
   }
   function setActiveAudio(i) {
+    if (audioSelect) audioSelect.value = String(i);
     audioOptions.querySelectorAll('button').forEach(b => {
       const on = b.dataset.track === String(i);
       b.classList.toggle('active', on);
@@ -4600,23 +4699,30 @@
     updateSwitchBtn();
   }
 
-  // Переключатель «Оригинальный плеер ↔ Наш плеер» (если есть fallback).
+  // Панель над плеером: переключатель источника, скачивание, качество/озвучка.
   function updateSwitchBtn() {
     if (!switchPlayerBtn) return;
-    const hasDownload = !!(downloadBtn &&
-      !downloadBtn.classList.contains('hidden'));
-    playerContainer.classList.toggle('has-download', hasDownload);
     const inEmbed = playerContainer.classList.contains('embed-mode');
     const show = !!fallbackUrl &&
       (inEmbed || !nativeVideo.classList.contains('hidden'));
     switchPlayerBtn.classList.toggle('hidden', !show);
-    if (!show) return;
-    const title = inEmbed ? 'Вернуться в наш плеер'
-      : 'Открыть оригинальный плеер источника';
-    switchPlayerBtn.title = title;
-    switchPlayerBtn.setAttribute('aria-label', title);
-    if (switchPlayerText) {
-      switchPlayerText.textContent = inEmbed ? 'Наш плеер' : 'Оригинальный плеер';
+    if (show) {
+      const title = inEmbed ? 'Вернуться в наш плеер'
+        : 'Открыть оригинальный плеер источника';
+      switchPlayerBtn.title = title;
+      switchPlayerBtn.setAttribute('aria-label', title);
+      if (switchPlayerText) {
+        switchPlayerText.textContent = inEmbed ? 'Наш плеер' : 'Оригинальный плеер';
+      }
+    }
+    if (inEmbed) {
+      if (qualitySelectWrap) qualitySelectWrap.classList.add('hidden');
+      if (audioSelectWrap) audioSelectWrap.classList.add('hidden');
+    }
+    if (playerToolbar) {
+      const any = [switchPlayerBtn, downloadBtn, qualitySelectWrap,
+                   audioSelectWrap].some(el => el && !el.classList.contains('hidden'));
+      playerToolbar.classList.toggle('hidden', !any);
     }
   }
   function applySwitchReturn() {
@@ -4700,6 +4806,10 @@
     try { playerFrame.src = 'about:blank'; } catch {}
     qualitySection.classList.add('hidden');
     audioSection.classList.add('hidden');
+    if (qualitySelect) qualitySelect.innerHTML = '';
+    if (audioSelect) audioSelect.innerHTML = '';
+    if (qualitySelectWrap) qualitySelectWrap.classList.add('hidden');
+    if (audioSelectWrap) audioSelectWrap.classList.add('hidden');
     playerContainer.classList.remove('embed-mode');
     playerOuter.style.aspectRatio = '';  // Шаг 7.5: до метаданных — снова 16:9
     // Шаг 6.1: чистим системные метаданные; окно PiP (6.2) закроется само без src.
