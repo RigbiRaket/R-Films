@@ -2276,11 +2276,12 @@
        лишние регуляторы (слайдер громкости, «Театр») скрыты — в одну строку они
        не влезают. Громкость остаётся на системных кнопках, «Театр» — по клавише T. */
     .ctrl-row { flex-wrap: nowrap; gap: 4px; }
-    /* Если на полосу вынесены кнопки настроек — на телефоне они уходят
-       отдельной строкой под основной ряд (прокручиваются, если их много),
-       чтобы не сжимать и не выталкивать управление воспроизведением. */
-    .ctrl-row.bar-has-shortcuts { flex-wrap: wrap; row-gap: 4px; }
-    .bar-shortcuts {
+    /* Одна кнопка-ярлык помещается в основной ряд; если вынесено несколько —
+       на телефоне они уходят отдельной строкой под основной ряд (прокручиваются,
+       если их много), чтобы не сжимать управление воспроизведением. */
+    .bar-shortcuts { max-width: 132px; gap: 2px; }
+    .ctrl-row.bar-shortcuts-wrap { flex-wrap: wrap; row-gap: 4px; }
+    .ctrl-row.bar-shortcuts-wrap .bar-shortcuts {
       order: 2;
       flex: 1 0 100%;
       max-width: 100%;
@@ -3949,7 +3950,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.13';
+  const PLAYER_UI_VERSION = '2.45.14';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4025,7 +4026,9 @@
     { key: 'gestures', target: 'gesturesSection', label: 'Жесты' },
     { key: 'copy', action: 'copy', label: 'Скопировать ссылку' },
   ];
-  let barShortcutKeys = [];   // ключи кнопок, перенесённых на полосу
+  // По умолчанию на полосе из меню — только «Жесты».
+  const DEFAULT_BAR_SHORTCUTS = ['gestures'];
+  let barShortcutKeys = DEFAULT_BAR_SHORTCUTS.slice();
 
   // Кнопки нижней полосы, которые можно убрать под шестерёнку.
   const PACKABLE_CONTROLS = [
@@ -4041,7 +4044,9 @@
     { key: 'theater', label: 'Театр', get: () => theaterBtn },
     { key: 'fullscreen', label: 'На весь экран', get: () => fullscreenBtn },
   ];
-  let packedControlKeys = [];   // ключи кнопок, скрытых с полосы
+  // По умолчанию с полосы скрыты: серии, субтитры (CC), театр.
+  const DEFAULT_PACKED_CONTROLS = ['prevEp', 'nextEp', 'subs', 'theater'];
+  let packedControlKeys = DEFAULT_PACKED_CONTROLS.slice();
 
   function setClassIfNeeded(el, cls, on) {
     if (el && el.classList.contains(cls) !== !!on) el.classList.toggle(cls, !!on);
@@ -4134,7 +4139,10 @@
       if (visible) shown++;
     });
     if (barShortcuts) setClassIfNeeded(barShortcuts, 'hidden', shown === 0);
-    if (ctrlRowEl) setClassIfNeeded(ctrlRowEl, 'bar-has-shortcuts', shown > 0);
+    if (ctrlRowEl) {
+      setClassIfNeeded(ctrlRowEl, 'bar-has-shortcuts', shown > 0);
+      setClassIfNeeded(ctrlRowEl, 'bar-shortcuts-wrap', shown > 1);
+    }
     syncBarShortcutActive();
   }
   function initBarShortcutControls() {
@@ -7480,8 +7488,10 @@
       subsStyle: subsStyle,
       // Кнопки-разделы настроек, перенесённые на нижнюю полосу.
       barButtons: barShortcutKeys.slice(),
-      // Кнопки полосы, убранные под шестерёнку.
+      // Кнопки полосы, скрытые с полосы.
       packedControls: packedControlKeys.slice(),
+      // Версия дефолтов панели (чтобы отличить старые пустые сохранения).
+      barDefaults: 2,
     });
   }
   function restoreSettings() {
@@ -7514,16 +7524,25 @@
       }
     }
     subsOn = subsStyle.langs.length > 0;
-    if (Array.isArray(s.barButtons)) {
-      barShortcutKeys = s.barButtons.filter(
+    // Дефолты панели v2: только «Жесты» из меню; с полосы скрыты серии,
+    // субтитры (CC) и театр. Старые пустые сохранения (до этой версии)
+    // мигрируем на новые дефолты, а явные настройки пользователя сохраняем.
+    const barRev = Number(s.barDefaults) || 0;
+    const savedBar = Array.isArray(s.barButtons) ? s.barButtons : null;
+    const savedPacked = Array.isArray(s.packedControls) ? s.packedControls : null;
+    const customized = (savedBar && savedBar.length > 0) ||
+      (savedPacked && savedPacked.length > 0);
+    if (barRev >= 2 || customized) {
+      barShortcutKeys = (savedBar || []).filter(
         k => BAR_SHORTCUTS.some(c => c.key === k));
-      applyBarShortcuts();
-    }
-    if (Array.isArray(s.packedControls)) {
-      packedControlKeys = s.packedControls.filter(
+      packedControlKeys = (savedPacked || []).filter(
         k => PACKABLE_CONTROLS.some(c => c.key === k));
-      applyPackedControls();
+    } else {
+      barShortcutKeys = DEFAULT_BAR_SHORTCUTS.slice();
+      packedControlKeys = DEFAULT_PACKED_CONTROLS.slice();
     }
+    applyBarShortcuts();
+    applyPackedControls();
   }
 
   // Ключ позиции/предпочтений: сериал — по id движка + сезон/серия,
