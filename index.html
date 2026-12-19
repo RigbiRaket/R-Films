@@ -1618,6 +1618,39 @@
     background: transparent;
     color: #fff;
   }
+  /* Кнопки, убранные с полосы под шестерёнку: живут в настройках и продолжают
+     работать. */
+  .settings-shelf { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+  .settings-packed-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.06);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .settings-packed-item > .packed-label { flex: 1 1 auto; min-width: 0; }
+  .settings-packed-item .ctrl-btn { width: 34px; height: 34px; flex-shrink: 0; }
+  .settings-packed-item .volume-wrap {
+    flex: 1 1 auto;
+    display: flex !important;
+    gap: 6px;
+    min-width: 0;
+  }
+  .settings-packed-item .volume-wrap .ctrl-btn { width: 34px; height: 34px; }
+  .settings-packed-item .volume-slider {
+    display: block !important;
+    width: 100%;
+    min-width: 60px;
+    height: 5px;
+    margin: 0 8px 0 0;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    flex: 1 1 auto;
+  }
   /* 10.12: цветные акценты в значках (зелёный — «акцент» плеера):
      центр «шестерёнки» настроек, квадратик PiP и средние штрихи «театра». */
   #settingsBtn svg .g-center { fill: var(--accent); stroke: none; }
@@ -2712,8 +2745,18 @@
           <div class="settings-section" id="togglesSection">
             <!-- Выбор кнопок из меню настроек, которые показываются на нижней полосе. -->
             <div class="settings-subblock" id="barButtonsBlock">
-              <div class="settings-title settings-title-sub">Кнопки на полосе</div>
+              <div class="settings-title settings-title-sub">Кнопки меню на полосу</div>
               <div class="settings-options settings-options-grid" id="barButtonToggles"></div>
+            </div>
+            <!-- Какие кнопки остаются на нижней полосе, а какие уходят под шестерёнку. -->
+            <div class="settings-subblock" id="barControlsBlock">
+              <div class="settings-title settings-title-sub">Кнопки полосы</div>
+              <div class="settings-options settings-options-grid" id="barControlToggles"></div>
+            </div>
+            <!-- Сюда складываются кнопки, убранные с полосы (функции остаются доступны). -->
+            <div class="settings-subblock hidden" id="packedControlsBlock">
+              <div class="settings-title settings-title-sub">Под шестерёнкой</div>
+              <div class="settings-shelf" id="packedBarControls"></div>
             </div>
             <label class="settings-toggle">
               <span>Ambient-подсветка</span>
@@ -3061,6 +3104,9 @@
   const settingsBody     = $('settingsBody');
   const barShortcuts     = $('barShortcuts');
   const barButtonToggles = $('barButtonToggles');
+  const barControlToggles = $('barControlToggles');
+  const packedBarControls = $('packedBarControls');
+  const packedControlsBlock = $('packedControlsBlock');
   const manualForm       = $('manualForm');
   const inputToggleBtn   = $('inputToggleBtn');
   const manualUrlInput   = $('manualUrl');
@@ -3874,7 +3920,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.10';
+  const PLAYER_UI_VERSION = '2.45.11';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -3948,10 +3994,26 @@
     { key: 'speed', target: 'speedSection', label: 'Скорость' },
     { key: 'step', target: 'stepSection', label: 'Шаг перемотки' },
     { key: 'gestures', target: 'gesturesSection', label: 'Жесты' },
-    { key: 'subs', target: 'subsSection', label: 'Субтитры' },
     { key: 'copy', action: 'copy', label: 'Скопировать ссылку' },
   ];
   let barShortcutKeys = [];   // ключи кнопок, перенесённых на полосу
+
+  // Кнопки нижней полосы, которые можно убрать под шестерёнку.
+  const PACKABLE_CONTROLS = [
+    { key: 'volume', label: 'Громкость', get: () => $('volumeWrap') },
+    { key: 'skipBack', label: 'Перемотка назад', get: () => skipBackBtn },
+    { key: 'play', label: 'Пуск/пауза', get: () => playBtn },
+    { key: 'skipFwd', label: 'Перемотка вперёд', get: () => skipFwdBtn },
+    { key: 'prevEp', label: 'Предыдущая серия', get: () => prevEpBtn },
+    { key: 'nextEp', label: 'Следующая серия', get: () => nextEpBtn },
+    { key: 'saveBot', label: 'Сохранить в бот', get: () => saveBotBtn },
+    { key: 'subs', label: 'Субтитры', get: () => ccBtn },
+    { key: 'pip', label: 'Картинка в картинке', get: () => pipBtn },
+    { key: 'theater', label: 'Театр', get: () => theaterBtn },
+    { key: 'fullscreen', label: 'На весь экран', get: () => fullscreenBtn },
+  ];
+  let packedControlKeys = [];   // ключи кнопок, убранных с полосы в настройки
+  const packedControlSlots = new Map();
 
   function setClassIfNeeded(el, cls, on) {
     if (el && el.classList.contains(cls) !== !!on) el.classList.toggle(cls, !!on);
@@ -4081,6 +4143,94 @@
              t > 0 ? 'Ссылка с текущей позиции скопирована' : undefined);
   }
 
+  function initBarControlControls() {
+    if (!barControlToggles || barControlToggles.dataset.ready === '1') return;
+    PACKABLE_CONTROLS.forEach(cfg => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.barControlKey = cfg.key;
+      b.textContent = cfg.label;
+      b.title = 'Показывать на полосе (выключить — убрать под шестерёнку)';
+      b.setAttribute('aria-pressed', 'true');
+      barControlToggles.appendChild(b);
+    });
+    barControlToggles.dataset.ready = '1';
+    barControlToggles.addEventListener('click', e => {
+      const b = e.target.closest('button[data-bar-control-key]');
+      if (b) togglePackedControl(b.dataset.barControlKey);
+    });
+    try {
+      if (packedBarControls) {
+        const obs = new MutationObserver(syncPackedVisibility);
+        obs.observe(packedBarControls,
+                    { subtree: true, attributes: true, attributeFilter: ['class'] });
+      }
+    } catch (e) {}
+  }
+  function syncPackedVisibility() {
+    if (packedBarControls) {
+      packedBarControls.querySelectorAll('.settings-packed-item').forEach(item => {
+        const cfg = PACKABLE_CONTROLS.find(c => c.key === item.dataset.packedKey);
+        const el = cfg && cfg.get();
+        setClassIfNeeded(item, 'hidden', !el || el.classList.contains('hidden'));
+      });
+    }
+    if (packedControlsBlock && packedBarControls) {
+      const visible = !!packedBarControls.querySelector(
+        '.settings-packed-item:not(.hidden)');
+      setClassIfNeeded(packedControlsBlock, 'hidden', !visible);
+    }
+  }
+  function applyPackedControls() {
+    initBarControlControls();
+    if (barControlToggles) {
+      barControlToggles.querySelectorAll('button[data-bar-control-key]').forEach(b => {
+        const onBar = !packedControlKeys.includes(b.dataset.barControlKey);
+        setClassIfNeeded(b, 'active', onBar);
+        b.setAttribute('aria-pressed', onBar ? 'true' : 'false');
+      });
+    }
+    if (packedBarControls) {
+      PACKABLE_CONTROLS.forEach(cfg => {
+        const el = cfg.get();
+        if (!el) return;
+        const packed = packedControlKeys.includes(cfg.key);
+        let meta = packedControlSlots.get(cfg.key);
+        if (packed) {
+          if (!meta) {
+            const slot = document.createComment('bar-slot:' + cfg.key);
+            if (el.parentNode) el.parentNode.insertBefore(slot, el);
+            const item = document.createElement('div');
+            item.className = 'settings-packed-item';
+            item.dataset.packedKey = cfg.key;
+            const label = document.createElement('span');
+            label.className = 'packed-label';
+            label.textContent = cfg.label;
+            item.appendChild(label);
+            packedBarControls.appendChild(item);
+            meta = { slot, item };
+            packedControlSlots.set(cfg.key, meta);
+          }
+          if (el.parentNode !== meta.item) meta.item.appendChild(el);
+        } else if (meta) {
+          if (meta.slot.parentNode) meta.slot.parentNode.insertBefore(el, meta.slot);
+          else if (ctrlRowEl) ctrlRowEl.appendChild(el);
+          meta.slot.remove();
+          meta.item.remove();
+          packedControlSlots.delete(cfg.key);
+        }
+      });
+    }
+    syncPackedVisibility();
+  }
+  function togglePackedControl(key) {
+    const idx = packedControlKeys.indexOf(key);
+    if (idx >= 0) packedControlKeys.splice(idx, 1);
+    else packedControlKeys.push(key);
+    applyPackedControls();
+    saveSettings();
+  }
+
   function setActiveNav(btn) {
     settingsGrid.querySelectorAll('.settings-nav-btn').forEach(b => {
       const on = b === btn;
@@ -4150,6 +4300,8 @@
   } catch (e) {}
   initBarShortcutControls();
   applyBarShortcuts();
+  initBarControlControls();
+  applyPackedControls();
   refreshSettingsRoot();
 
   // ============================================================
@@ -7312,6 +7464,8 @@
       subsStyle: subsStyle,
       // Кнопки-разделы настроек, перенесённые на нижнюю полосу.
       barButtons: barShortcutKeys.slice(),
+      // Кнопки полосы, убранные под шестерёнку.
+      packedControls: packedControlKeys.slice(),
     });
   }
   function restoreSettings() {
@@ -7348,6 +7502,11 @@
       barShortcutKeys = s.barButtons.filter(
         k => BAR_SHORTCUTS.some(c => c.key === k));
       applyBarShortcuts();
+    }
+    if (Array.isArray(s.packedControls)) {
+      packedControlKeys = s.packedControls.filter(
+        k => PACKABLE_CONTROLS.some(c => c.key === k));
+      applyPackedControls();
     }
   }
 
