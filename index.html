@@ -470,7 +470,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 0 14px 10px;
+    padding: 10px 14px 0;
   }
   body.theater .player-toolbar { display: none !important; }
   .player-toolbar .dl-btn,
@@ -2184,37 +2184,6 @@
     </div>
   </header>
 
-  <!-- Действия над плеером: переключатель источника, скачивание, качество/озвучка. -->
-  <div class="player-toolbar hidden" id="playerToolbar">
-    <button class="switch-player-btn hidden" id="switchPlayerBtn" type="button"
-            title="Оригинальный плеер" aria-label="Оригинальный плеер">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="17 1 21 5 17 9"/>
-        <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-        <polyline points="7 23 3 19 7 15"/>
-        <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-      </svg>
-      <span id="switchPlayerText">Оригинальный плеер</span>
-    </button>
-    <a class="dl-btn hidden" id="downloadBtn" href="#" download
-       target="_blank" rel="noopener" title="Скачать видео" aria-label="Скачать видео">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-        <polyline points="7 10 12 15 17 10"/>
-        <line x1="12" y1="15" x2="12" y2="3"/>
-      </svg>
-      <span>Скачать</span>
-    </a>
-    <label class="tool-select hidden" id="qualitySelectWrap" title="Качество">
-      <span>Качество</span>
-      <select id="qualitySelect" aria-label="Качество"></select>
-    </label>
-    <label class="tool-select hidden" id="audioSelectWrap" title="Озвучка">
-      <span>Озвучка</span>
-      <select id="audioSelect" aria-label="Озвучка"></select>
-    </label>
-  </div>
-
   <div class="player-outer" id="playerOuter">
     <div class="player-container" id="playerContainer">
       <video id="nativeVideo" class="hidden" playsinline preload="metadata" aria-label="Видеоплеер"></video>
@@ -2659,6 +2628,37 @@
     </div>
   </div>
 
+  <!-- Действия под плеером: переключатель источника, скачивание, качество/озвучка. -->
+  <div class="player-toolbar hidden" id="playerToolbar">
+    <button class="switch-player-btn hidden" id="switchPlayerBtn" type="button"
+            title="Оригинальный плеер" aria-label="Оригинальный плеер">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="17 1 21 5 17 9"/>
+        <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+        <polyline points="7 23 3 19 7 15"/>
+        <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+      </svg>
+      <span id="switchPlayerText">Оригинальный плеер</span>
+    </button>
+    <a class="dl-btn hidden" id="downloadBtn" href="#" download
+       target="_blank" rel="noopener" title="Скачать видео" aria-label="Скачать видео">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      <span>Скачать</span>
+    </a>
+    <label class="tool-select hidden" id="downloadQualityWrap" title="Качество для скачивания">
+      <span>Качество</span>
+      <select id="downloadQualitySelect" aria-label="Качество для скачивания"></select>
+    </label>
+    <label class="tool-select hidden" id="downloadVoiceWrap" title="Озвучка для скачивания">
+      <span>Озвучка</span>
+      <select id="downloadVoiceSelect" aria-label="Озвучка для скачивания"></select>
+    </label>
+  </div>
+
   <form class="bottom-input" id="manualForm" autocomplete="off">
     <button type="button" class="input-toggle-btn" id="inputToggleBtn" aria-label="Показать или скрыть поле ввода ссылки" aria-expanded="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2717,10 +2717,10 @@
   const downloadBtn      = $('downloadBtn');
   const switchPlayerBtn  = $('switchPlayerBtn');
   const switchPlayerText = $('switchPlayerText');
-  const qualitySelectWrap = $('qualitySelectWrap');
-  const qualitySelect    = $('qualitySelect');
-  const audioSelectWrap  = $('audioSelectWrap');
-  const audioSelect      = $('audioSelect');
+  const downloadQualityWrap = $('downloadQualityWrap');
+  const downloadQualitySelect = $('downloadQualitySelect');
+  const downloadVoiceWrap = $('downloadVoiceWrap');
+  const downloadVoiceSelect = $('downloadVoiceSelect');
   const titleBar         = $('titleBar');
   const filmLogo         = $('filmLogo');
   const topbar           = $('topbar');
@@ -2836,6 +2836,7 @@
   let userSpeed = 1;
   let currentStep = 10;
   let currentUrl = '';
+  let dlVariants = [];   // варианты скачивания: [{voice, quality, url}]
   let audioNames = [];  // подписи озвучек из ссылки (&audio=...)
   let fallbackUrl = '';  // запасной iframe источника (&fallback=...; §13)
   let fallbackUsed = false;  // фолбэк уже применён — не зацикливаемся
@@ -3627,7 +3628,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.1';
+  const PLAYER_UI_VERSION = '2.45.3';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -3901,29 +3902,12 @@
     e.stopPropagation();
     switchPlayerMode();
   });
-  if (qualitySelect) qualitySelect.addEventListener('change', () => {
-    const hls = currentHls;
-    if (!hls) return;
-    const v = parseInt(qualitySelect.value, 10);
-    if (v === -1) {
-      hls.currentLevel = -1;
-      setActiveLevel(-1);
-      savePrefs({ level: 'Auto' });
-    } else {
-      const opt = qualitySelect.options[qualitySelect.selectedIndex];
-      const label = opt ? opt.textContent : '';
-      hls.currentLevel = v;
-      setActiveLevel(v);
-      savePrefs({ level: label });
-    }
+  if (downloadVoiceSelect) downloadVoiceSelect.addEventListener('change', () => {
+    fillDownloadQualities(downloadVoiceSelect.value);
   });
-  if (audioSelect) audioSelect.addEventListener('change', () => {
-    const hls = currentHls;
-    if (!hls) return;
-    const i = parseInt(audioSelect.value, 10);
-    if (!Number.isFinite(i)) return;
-    const opt = audioSelect.options[audioSelect.selectedIndex];
-    selectAudio(hls, i, opt ? opt.textContent : '');
+  if (downloadQualitySelect) downloadQualitySelect.addEventListener('change', () => {
+    const it = dlVariants[Number(downloadQualitySelect.value)];
+    if (it && downloadBtn) downloadBtn.href = it.url;
   });
   
   manualUrlInput.addEventListener('input', () => {
@@ -3999,21 +3983,6 @@
       qualityOptions.appendChild(btn);
     }
     qualitySection.classList.toggle('hidden', items.length <= 1);
-    // Зеркало выбора качества в панели над плеером.
-    if (qualitySelect) {
-      qualitySelect.innerHTML = '';
-      const autoOpt = document.createElement('option');
-      autoOpt.value = '-1'; autoOpt.textContent = 'Auto';
-      qualitySelect.appendChild(autoOpt);
-      for (const { i, label } of items) {
-        const opt = document.createElement('option');
-        opt.value = String(i); opt.textContent = label;
-        qualitySelect.appendChild(opt);
-      }
-    }
-    if (qualitySelectWrap) {
-      qualitySelectWrap.classList.toggle('hidden', items.length <= 1);
-    }
     // Шаг 4.3: вспоминаем выбранное качество этого тайтла.
     const saved = store.read(titleKey(), null);
     if (saved && saved.level && saved.level !== 'Auto') {
@@ -4021,12 +3990,8 @@
         .find(b => b.textContent === saved.level && b.dataset.level !== '-1');
       if (btn) { hls.currentLevel = parseInt(btn.dataset.level, 10); setActiveLevel(btn.dataset.level); }
     }
-    if (qualitySelect) qualitySelect.value = String(
-      hls.currentLevel != null ? hls.currentLevel : -1);
-    updateSwitchBtn();
   }
   function setActiveLevel(idx) {
-    if (qualitySelect) qualitySelect.value = String(idx);
     qualityOptions.querySelectorAll('button').forEach(b => {
       const on = b.dataset.level === String(idx);
       b.classList.toggle('active', on);
@@ -4066,9 +4031,6 @@
     const visible = list.map((tr, i) => i).filter(i => !audioTrackHidden(i));
     if (visible.length <= 1) {
       audioSection.classList.add('hidden');
-      if (audioSelect) audioSelect.innerHTML = '';
-      if (audioSelectWrap) audioSelectWrap.classList.add('hidden');
-      updateSwitchBtn();
       return;
     }
     visible.forEach(i => {
@@ -4081,17 +4043,6 @@
       btn.addEventListener('click', () => selectAudio(hls, i, label));
       audioOptions.appendChild(btn);
     });
-    // Зеркало выбора озвучки в панели над плеером.
-    if (audioSelect) {
-      audioSelect.innerHTML = '';
-      visible.forEach(i => {
-        const opt = document.createElement('option');
-        opt.value = String(i);
-        opt.textContent = audioTrackLabel(list[i], i);
-        audioSelect.appendChild(opt);
-      });
-    }
-    if (audioSelectWrap) audioSelectWrap.classList.remove('hidden');
     audioSection.classList.remove('hidden');
     // Шаг 4.3: вспоминаем выбранную озвучку этого тайтла.
     const savedAudio = (store.read(titleKey(), null) || {}).audio;
@@ -4099,10 +4050,8 @@
       .find(b => b.textContent === savedAudio);
     if (pick) selectAudio(hls, parseInt(pick.dataset.track, 10), pick.textContent);
     else selectAudio(hls, hls.audioTrack);
-    updateSwitchBtn();
   }
   function setActiveAudio(i) {
-    if (audioSelect) audioSelect.value = String(i);
     audioOptions.querySelectorAll('button').forEach(b => {
       const on = b.dataset.track === String(i);
       b.classList.toggle('active', on);
@@ -4715,13 +4664,10 @@
         switchPlayerText.textContent = inEmbed ? 'Наш плеер' : 'Оригинальный плеер';
       }
     }
-    if (inEmbed) {
-      if (qualitySelectWrap) qualitySelectWrap.classList.add('hidden');
-      if (audioSelectWrap) audioSelectWrap.classList.add('hidden');
-    }
     if (playerToolbar) {
-      const any = [switchPlayerBtn, downloadBtn, qualitySelectWrap,
-                   audioSelectWrap].some(el => el && !el.classList.contains('hidden'));
+      const any = [switchPlayerBtn, downloadBtn, downloadVoiceWrap,
+                   downloadQualityWrap].some(
+        el => el && !el.classList.contains('hidden'));
       playerToolbar.classList.toggle('hidden', !any);
     }
   }
@@ -4782,6 +4728,79 @@
       return /\.(mp4|webm|mkv|m4v|mov)(\?|#|$)/i.test(String(url || ''));
     }
   }
+  function dlQualityLabel(q) {
+    const s = String(q || '').trim();
+    return /^\d{3,4}$/.test(s) ? s + 'p' : (s || 'MP4');
+  }
+  function fillDownloadQualities(voice) {
+    const list = dlVariants.filter(x => x.voice === voice);
+    if (downloadQualitySelect) {
+      downloadQualitySelect.innerHTML = '';
+      list.forEach(x => {
+        const opt = document.createElement('option');
+        opt.value = String(dlVariants.indexOf(x));
+        opt.textContent = dlQualityLabel(x.quality);
+        downloadQualitySelect.appendChild(opt);
+      });
+    }
+    if (downloadQualityWrap) {
+      downloadQualityWrap.classList.toggle('hidden', list.length <= 1);
+    }
+    if (list.length && downloadBtn) {
+      downloadBtn.href = list[0].url;
+      downloadBtn.classList.remove('hidden');
+    }
+    updateSwitchBtn();
+  }
+  function setupDownloadVariants(raw) {
+    dlVariants = [];
+    if (raw) {
+      try {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          const seen = new Set();
+          for (const it of arr) {
+            if (!it || typeof it !== 'object') continue;
+            const u = String(it.u || '').trim();
+            if (!u || isHlsUrl(u) || seen.has(u)) continue;
+            seen.add(u);
+            dlVariants.push({
+              voice: String(it.v || '').trim() || 'Озвучка',
+              quality: String(it.q || '').trim() || 'MP4',
+              url: u,
+            });
+          }
+        }
+      } catch (e) { dlVariants = []; }
+    }
+    if (!dlVariants.length) {
+      if (downloadQualityWrap) downloadQualityWrap.classList.add('hidden');
+      if (downloadVoiceWrap) downloadVoiceWrap.classList.add('hidden');
+      updateSwitchBtn();
+      return;
+    }
+    const voices = [];
+    for (const it of dlVariants) {
+      if (!voices.includes(it.voice)) voices.push(it.voice);
+    }
+    if (downloadVoiceSelect) {
+      downloadVoiceSelect.innerHTML = '';
+      voices.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v;
+        opt.textContent = v;
+        downloadVoiceSelect.appendChild(opt);
+      });
+    }
+    if (downloadVoiceWrap) {
+      downloadVoiceWrap.classList.toggle('hidden', voices.length <= 1);
+    }
+    const curUrl = (downloadBtn && !downloadBtn.classList.contains('hidden'))
+      ? downloadBtn.getAttribute('href') : '';
+    const cur = dlVariants.find(x => x.url === curUrl) || dlVariants[0];
+    if (downloadVoiceSelect) downloadVoiceSelect.value = cur.voice;
+    fillDownloadQualities(cur.voice);
+  }
 
   function stopPlayback() {
     clearSeekWatchdog();
@@ -4806,10 +4825,6 @@
     try { playerFrame.src = 'about:blank'; } catch {}
     qualitySection.classList.add('hidden');
     audioSection.classList.add('hidden');
-    if (qualitySelect) qualitySelect.innerHTML = '';
-    if (audioSelect) audioSelect.innerHTML = '';
-    if (qualitySelectWrap) qualitySelectWrap.classList.add('hidden');
-    if (audioSelectWrap) audioSelectWrap.classList.add('hidden');
     playerContainer.classList.remove('embed-mode');
     playerOuter.style.aspectRatio = '';  // Шаг 7.5: до метаданных — снова 16:9
     // Шаг 6.1: чистим системные метаданные; окно PiP (6.2) закроется само без src.
@@ -7463,7 +7478,7 @@
       downloadBtn.href = directDownload;
       downloadBtn.classList.remove('hidden');
     }
-    updateSwitchBtn();
+    setupDownloadVariants(params.get('dlv'));
     // U26: навигация серий (вариант D) — id тайтла, база catalog-api и
     // текущие сезон/серия; список серий подтянет `loadEpisodeNav`.
     const cid = params.get('cid');
