@@ -483,7 +483,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     padding: 0;
   }
   .under-player .bottom-input {
@@ -521,7 +521,7 @@
   .dl-options {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
   }
   @media (max-width: 760px) {
     .under-player {
@@ -579,7 +579,7 @@
   .tool-select {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
     color: var(--muted);
     font-size: 12px;
     font-weight: 600;
@@ -693,7 +693,7 @@
       z-index: 90;
       flex-direction: column;
       align-items: stretch;
-      gap: 8px;
+      gap: 10px;
       width: max-content;
       max-width: min(260px, calc(100vw - 20px));
       padding: 10px;
@@ -3826,7 +3826,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.8';
+  const PLAYER_UI_VERSION = '2.45.9';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
