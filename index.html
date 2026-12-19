@@ -295,6 +295,10 @@
     user-select: none;
     -webkit-user-drag: none;
   }
+  /* Пока логотип грузится, картинка остаётся в потоке (visibility, не
+     display:none — иначе часть браузеров не начинает загрузку), а в шапке
+     видно название текстом. */
+  .film-logo.pending { visibility: hidden; }
 
   /* ====== Player Wrapper ====== */
   .player-outer {
@@ -649,6 +653,15 @@
     opacity: 1;
     transform: translateY(-50%) translateX(0);
   }
+  /* Мостик над зазором между кнопкой и лентой — курсор не «теряет» меню. */
+  .tool-select.expand-right .tool-drop-menu::before {
+    content: '';
+    position: absolute;
+    left: -10px;
+    top: -6px;
+    bottom: -6px;
+    width: 10px;
+  }
   .tool-drop-item {
     display: block;
     width: 100%;
@@ -666,8 +679,11 @@
   }
   .tool-drop-item:hover,
   .tool-drop-item.active { background: var(--accent); color: #000; }
-  /* Телефон/тач: качество и озвучка выезжают из-под кнопки «Скачать». */
-  @media (max-width: 760px), (hover: none), (pointer: coarse) {
+  /* Телефон: качество и озвучка выезжают из-под кнопки «Скачать».
+     Только узкий экран + тач, чтобы на ПК (даже с тачскрином) выбор
+     качества/озвучки всегда был виден рядом со «Скачать». */
+  @media (max-width: 760px) and (hover: none),
+         (max-width: 760px) and (pointer: coarse) {
     .dl-options {
       display: none;
       position: absolute;
@@ -693,6 +709,8 @@
     .dl-options .tool-drop { flex: 1 1 auto; }
     .dl-options .tool-drop-btn { width: 100%; max-width: none; }
     .dl-options .tool-drop-menu { left: 0; right: auto; }
+  }
+  @media (hover: none), (pointer: coarse) {
     .player-toolbar .dl-btn,
     .player-toolbar .switch-player-btn,
     .tool-drop-btn { height: 40px; }
@@ -3807,7 +3825,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.5';
+  const PLAYER_UI_VERSION = '2.45.6';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4082,7 +4100,8 @@
   // Мобильная/тач-панель: качество и озвучка выезжают из-под «Скачать».
   function isCompactToolbar() {
     return !!(window.matchMedia && window.matchMedia(
-      '(max-width: 760px), (hover: none), (pointer: coarse)').matches);
+      '(max-width: 760px) and (hover: none), ' +
+      '(max-width: 760px) and (pointer: coarse)').matches);
   }
   function isFineHover() {
     return !!(window.matchMedia &&
@@ -4188,7 +4207,7 @@
       window.clearTimeout(toolCloseTimer);
       toolCloseTimer = window.setTimeout(() => {
         if (!wrap.matches(':hover')) closeToolMenus();
-      }, 180);
+      }, 350);
     });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -7502,10 +7521,11 @@
   }
   function showFilmLogo(show) {
     if (show) {
-      filmLogo.classList.remove('hidden');
+      filmLogo.classList.remove('hidden', 'pending');
       titleBar.classList.add('hidden');
     } else {
       filmLogo.classList.add('hidden');
+      filmLogo.classList.remove('pending');
       if (titleBar.textContent) {
         titleBar.classList.remove('hidden');
         ensureRoundedFont();
@@ -7549,17 +7569,21 @@
     // текстом — шапка не остаётся пустой.
     if (filmLogoUrl && !logoBroken) {
       if (filmLogo.getAttribute('src') !== filmLogoUrl) {
-        filmLogo.classList.add('hidden');
+        // Картинка остаётся в потоке (visibility:hidden, не display:none) —
+        // загрузка стартует в любом браузере; текст виден до её прихода.
+        filmLogo.classList.add('pending');
+        filmLogo.classList.remove('hidden');
         filmLogo.src = filmLogoUrl;
       }
       if (filmLogo.complete && filmLogo.naturalWidth > 0) {
         showFilmLogo(true);
-      } else if (!titleBar.textContent) {
-        filmLogo.classList.remove('hidden');
       } else {
-        filmLogo.classList.add('hidden');
-        titleBar.classList.remove('hidden');
-        ensureRoundedFont();
+        filmLogo.classList.remove('hidden');
+        filmLogo.classList.add('pending');
+        if (titleBar.textContent) {
+          titleBar.classList.remove('hidden');
+          ensureRoundedFont();
+        }
       }
       return;
     }
