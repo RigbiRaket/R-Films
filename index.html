@@ -1197,6 +1197,7 @@
      когда мышь подходит к низу. Сдвиг считает JS (`--peek-*`) по фактическим
      высотам. Только для устройств с курсором: на тач `peek` не ставится. */
   .ctrl-row > .ctrl-btn,
+  .ctrl-row > .bar-shortcuts,
   .ctrl-row > .volume-wrap,
   .ctrl-row > .spacer,
   .player-container .lock-btn,
@@ -1204,6 +1205,7 @@
   .controls > .seek-block,
   .controls > .ctrl-row { transition: transform 0.22s ease; }
   .player-container.peek .ctrl-row > .ctrl-btn,
+  .player-container.peek .ctrl-row > .bar-shortcuts,
   .player-container.peek .ctrl-row > .volume-wrap,
   .player-container.peek .ctrl-row > .spacer,
   .player-container.peek .dl-btn {
@@ -1544,6 +1546,21 @@
     transition: background 0.15s, color 0.15s;
     flex-shrink: 0;
   }
+  /* Кнопки-разделы настроек, вынесенные на полосу: компактная группа, при
+     большом количестве прокручивается по горизонтали, не ломая строку. */
+  .bar-shortcuts {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 380px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .bar-shortcuts::-webkit-scrollbar { display: none; }
+  .bar-shortcuts .ctrl-btn { flex-shrink: 0; }
   .ctrl-btn:hover { background: rgba(255,255,255,0.1); color: var(--accent); }
   .ctrl-btn:active { background: rgba(255,255,255,0.2); }
   /* Шаг 7.4: активный режим «Театр/Фокус». 10.6-fix: заливку сделали сплошной
@@ -1839,6 +1856,8 @@
     padding: 0 4px 2px 4px;
   }
   #sleepOptions button[data-sleep="end"] { grid-column: 1 / -1; }
+  #barButtonToggles { margin-bottom: 4px; }
+  #barButtonToggles button { padding: 6px 6px; font-size: 11.5px; line-height: 1.2; }
   /* Серия — под сезоном, внутри одного раздела (отступ задаёт лента сезонов). */
   .settings-subblock { margin-top: 0; }
   .settings-title-sub { margin-top: 0; }
@@ -1900,6 +1919,16 @@
   .settings-grid button:hover { background: rgba(255,255,255,0.12); color: var(--accent); }
   .settings-grid button.active { background: var(--accent); color: #000; }
   .settings-grid button svg { width: 19px; height: 19px; }
+  /* Кнопка раздела перенесена на нижнюю полосу — в меню её не показываем. */
+  .settings-grid .settings-nav-btn.moved-to-bar { display: none !important; }
+  /* Шаг перемотки: та же стрелка, что у кнопки «Вперёд» возле паузы. */
+  .settings-nav-btn .step-nav-icon { transform: scaleX(-1); transform-origin: center; }
+  .settings-nav-btn .skip-tail {
+    stroke: var(--accent);
+    stroke-dasharray: 0.1 5.4;
+    stroke-width: 2.3;
+  }
+  .settings-grid button.active .skip-tail { stroke: currentColor; }
   .settings-grid button svg text { font-family: inherit; }
   .settings-body {
     margin-top: 4px;
@@ -2190,6 +2219,16 @@
        лишние регуляторы (слайдер громкости, «Театр») скрыты — в одну строку они
        не влезают. Громкость остаётся на системных кнопках, «Театр» — по клавише T. */
     .ctrl-row { flex-wrap: nowrap; gap: 4px; }
+    /* Если на полосу вынесены кнопки настроек — на телефоне они уходят
+       отдельной строкой под основной ряд (прокручиваются, если их много),
+       чтобы не сжимать и не выталкивать управление воспроизведением. */
+    .ctrl-row.bar-has-shortcuts { flex-wrap: wrap; row-gap: 4px; }
+    .bar-shortcuts {
+      order: 2;
+      flex: 1 0 100%;
+      max-width: 100%;
+      gap: 4px;
+    }
     .ctrl-btn { width: 40px; height: 40px; }
     .play-btn { width: 44px; height: 44px; }
     .time-display { font-size: 11px; padding: 0 2px; min-width: 0; overflow: hidden; }
@@ -2581,6 +2620,8 @@
               <text x="12" y="15.7" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="9" font-weight="700" fill="currentColor" stroke="none">CC</text>
             </svg>
           </button>
+          <!-- Кнопки-разделы настроек, вынесенные на полосу (настраивается в «Плеер»). -->
+          <div class="bar-shortcuts hidden" id="barShortcuts"></div>
           <button class="ctrl-btn" id="settingsBtn" title="Настройки" aria-label="Настройки" aria-expanded="false" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle class="g-center" cx="12" cy="12" r="3"/>
@@ -2649,7 +2690,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 12.2C2.4 11.3 3.2 10.2 4.6 10c1.8-.3 5-.4 7.9.2"/><path d="M12.5 10.2c1.9.4 4.1.4 5.7 2 .8.8.8 1.5-.8 2"/><path d="M17.4 14.2c-1.4.5-4.9.4-6.9.4-2.5 0-4.7-.4-6.3-1.4"/><path d="M4.2 13.2 2.8 12.2"/><path d="M5.2 10.4C4.6 7.6 5.2 5 6.6 4.9c1.1-.1 1.5 1.9 1.2 4.3"/><path d="M7.9 10.5c.4-2.9 1.7-5 3.1-4.6 1.2.3 1 2.4-.2 4.9"/><path d="M7 14.6 4.4 18.2"/><path d="M9.4 14.7 8.6 18.9"/><path d="M15.5 14.7 18.6 18.2"/><path d="M13.6 14.7 13.9 19"/><circle cx="4" cy="11.8" r=".5" fill="currentColor" stroke="none"/><circle cx="18.9" cy="11.9" r="1"/></svg>
           </button>
           <button class="settings-nav-btn" data-target="stepSection" data-title="Шаг перемотки" title="Шаг перемотки" aria-label="Шаг перемотки">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <svg class="step-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="skip-tail" d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><polyline class="skip-head" points="7.4 2.6 2.8 2.6 2.8 7.2"/></svg>
           </button>
           <button class="settings-nav-btn" data-target="gesturesSection" data-title="Жесты" title="Жесты" aria-label="Жесты">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 9.5 12 4.5 17 9.5"/><polyline points="7 14.5 12 19.5 17 14.5"/><circle class="g-dot" cx="12" cy="12" r="2.3" fill="var(--accent)" stroke="none"/></svg>
@@ -2669,6 +2710,11 @@
         <!-- Хранилище разделов (вне экрана, пока не выбран). -->
         <div class="settings-store hidden" id="settingsStore">
           <div class="settings-section" id="togglesSection">
+            <!-- Выбор кнопок из меню настроек, которые показываются на нижней полосе. -->
+            <div class="settings-subblock" id="barButtonsBlock">
+              <div class="settings-title settings-title-sub">Кнопки на полосе</div>
+              <div class="settings-options settings-options-grid" id="barButtonToggles"></div>
+            </div>
             <label class="settings-toggle">
               <span>Ambient-подсветка</span>
               <input type="checkbox" id="ambientToggle" checked>
@@ -3013,6 +3059,8 @@
   const settingsGrid     = $('settingsGrid');
   const settingsStore    = $('settingsStore');
   const settingsBody     = $('settingsBody');
+  const barShortcuts     = $('barShortcuts');
+  const barButtonToggles = $('barButtonToggles');
   const manualForm       = $('manualForm');
   const inputToggleBtn   = $('inputToggleBtn');
   const manualUrlInput   = $('manualUrl');
@@ -3826,7 +3874,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.9';
+  const PLAYER_UI_VERSION = '2.45.10';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -3891,6 +3939,148 @@
   // ============================================================
   let settingsSectionOpen = null;
 
+  // Кнопки-разделы настроек, которые можно переносить на нижнюю полосу.
+  const BAR_SHORTCUTS = [
+    { key: 'player', target: 'togglesSection', label: 'Плеер' },
+    { key: 'season', target: 'seasonSection', label: 'Сезоны и серии' },
+    { key: 'quality', target: 'qualitySection', label: 'Качество' },
+    { key: 'audio', target: 'audioSection', label: 'Озвучка' },
+    { key: 'speed', target: 'speedSection', label: 'Скорость' },
+    { key: 'step', target: 'stepSection', label: 'Шаг перемотки' },
+    { key: 'gestures', target: 'gesturesSection', label: 'Жесты' },
+    { key: 'subs', target: 'subsSection', label: 'Субтитры' },
+    { key: 'copy', action: 'copy', label: 'Скопировать ссылку' },
+  ];
+  let barShortcutKeys = [];   // ключи кнопок, перенесённых на полосу
+
+  function setClassIfNeeded(el, cls, on) {
+    if (el && el.classList.contains(cls) !== !!on) el.classList.toggle(cls, !!on);
+  }
+  function shortcutNavBtn(cfg) {
+    if (!settingsGrid) return null;
+    if (cfg.action === 'copy') {
+      return settingsGrid.querySelector('.settings-nav-btn[data-action="copy"]');
+    }
+    return settingsGrid.querySelector(
+      `.settings-nav-btn[data-target="${cfg.target}"]`);
+  }
+  function shortcutAvailable(cfg) {
+    if (cfg.action === 'copy') return true;
+    const sec = cfg.target && $(cfg.target);
+    return !!sec && !sec.classList.contains('hidden');
+  }
+  function ensureBarShortcuts() {
+    if (!barShortcuts || barShortcuts.dataset.ready === '1') return;
+    BAR_SHORTCUTS.forEach(cfg => {
+      const nav = shortcutNavBtn(cfg);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ctrl-btn bar-shortcut-btn hidden';
+      btn.dataset.barKey = cfg.key;
+      if (cfg.target) btn.dataset.barTarget = cfg.target;
+      if (cfg.action) btn.dataset.barAction = cfg.action;
+      const label = (nav && (nav.getAttribute('aria-label') || nav.title)) ||
+        cfg.label;
+      btn.title = (nav && nav.title) || cfg.label;
+      btn.setAttribute('aria-label', label);
+      const svg = nav && nav.querySelector('svg');
+      if (svg) btn.innerHTML = svg.outerHTML;
+      else btn.textContent = cfg.label;
+      barShortcuts.appendChild(btn);
+    });
+    barShortcuts.dataset.ready = '1';
+    barShortcuts.addEventListener('click', e => {
+      const btn = e.target.closest('.bar-shortcut-btn');
+      if (!btn) return;
+      e.stopPropagation();
+      activateBarShortcut(btn);
+    });
+  }
+  function syncBarShortcutActive() {
+    if (!barShortcuts) return;
+    barShortcuts.querySelectorAll('.bar-shortcut-btn').forEach(btn => {
+      const target = btn.dataset.barTarget;
+      const on = settingsOpen && !!target && settingsSectionOpen === $(target);
+      setClassIfNeeded(btn, 'active', on);
+    });
+  }
+  function applyBarShortcuts() {
+    ensureBarShortcuts();
+    if (barButtonToggles) {
+      barButtonToggles.querySelectorAll('button[data-bar-key]').forEach(b => {
+        const on = barShortcutKeys.includes(b.dataset.barKey);
+        setClassIfNeeded(b, 'active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    let shown = 0;
+    BAR_SHORTCUTS.forEach(cfg => {
+      const moved = barShortcutKeys.includes(cfg.key);
+      const nav = shortcutNavBtn(cfg);
+      if (nav) setClassIfNeeded(nav, 'moved-to-bar', moved);
+      if (!barShortcuts) return;
+      const btn = barShortcuts.querySelector(
+        `.bar-shortcut-btn[data-bar-key="${cfg.key}"]`);
+      if (!btn) return;
+      const visible = moved && shortcutAvailable(cfg);
+      setClassIfNeeded(btn, 'hidden', !visible);
+      if (visible) shown++;
+    });
+    if (barShortcuts) setClassIfNeeded(barShortcuts, 'hidden', shown === 0);
+    if (ctrlRowEl) setClassIfNeeded(ctrlRowEl, 'bar-has-shortcuts', shown > 0);
+    syncBarShortcutActive();
+  }
+  function initBarShortcutControls() {
+    if (!barButtonToggles || barButtonToggles.dataset.ready === '1') return;
+    BAR_SHORTCUTS.forEach(cfg => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.barKey = cfg.key;
+      b.textContent = cfg.label;
+      b.title = 'Показать на полосе управления (убирает из меню настроек)';
+      b.setAttribute('aria-pressed', 'false');
+      barButtonToggles.appendChild(b);
+    });
+    barButtonToggles.dataset.ready = '1';
+    barButtonToggles.addEventListener('click', e => {
+      const b = e.target.closest('button[data-bar-key]');
+      if (b) toggleBarShortcut(b.dataset.barKey);
+    });
+  }
+  function toggleBarShortcut(key) {
+    const idx = barShortcutKeys.indexOf(key);
+    if (idx >= 0) barShortcutKeys.splice(idx, 1);
+    else barShortcutKeys.push(key);
+    applyBarShortcuts();
+    saveSettings();
+  }
+  function activateBarShortcut(btn) {
+    if (!btn) return;
+    if (btn.dataset.barAction === 'copy') { copyCurrentLink(); return; }
+    const target = btn.dataset.barTarget;
+    const section = target && $(target);
+    if (!section) return;
+    if (settingsOpen && settingsSectionOpen === section) {
+      toggleSettings(false);
+      return;
+    }
+    if (!settingsOpen) toggleSettings(true);
+    if (settingsSectionOpen !== section) openSettingsSection(section, null);
+  }
+  function copyCurrentLink() {
+    const url = new URL(location.href);
+    url.searchParams.set('embed', currentUrl);
+    // Шаг 9.1: «ссылка с текущей позиции» — кладём `&t=` (секунды), если
+    // сейчас играет нативное видео с известной длительностью.
+    const hasVideo = !nativeVideo.classList.contains('hidden') &&
+                     isFinite(nativeVideo.duration) && nativeVideo.duration > 0;
+    const t = hasVideo ? Math.floor(nativeVideo.currentTime) : 0;
+    if (t > 0) url.searchParams.set('t', String(t));
+    else url.searchParams.delete('t');
+    copyText(url.toString(),
+             t > 0 ? 'Ссылка с текущей позиции скопирована' : undefined);
+  }
+
   function setActiveNav(btn) {
     settingsGrid.querySelectorAll('.settings-nav-btn').forEach(b => {
       const on = b === btn;
@@ -3911,6 +4101,7 @@
     settingsBody.classList.add('anim');
     setActiveNav(btn || null);
     settingsPanel.scrollTop = 0;
+    syncBarShortcutActive();
   }
   function closeSettingsSection() {
     if (settingsSectionOpen) {
@@ -3920,6 +4111,7 @@
     settingsBody.hidden = true;
     settingsBody.classList.remove('anim');
     setActiveNav(null);
+    syncBarShortcutActive();
   }
   // Иконка раздела видна, только если сам раздел доступен (есть серии/качества/…).
   function refreshSettingsRoot() {
@@ -3931,32 +4123,24 @@
     if (settingsSectionOpen && settingsSectionOpen.classList.contains('hidden')) {
       closeSettingsSection();
     }
+    applyBarShortcuts();
   }
   // 8.x-fix: при открытии настроек по умолчанию раскрыт раздел «Качество»
-  // (если качества нет — первый доступный раздел).
+  // (если качества нет — первый доступный раздел). Перенесённые на полосу
+  // кнопки в меню не считаются.
   function openDefaultSettingsSection() {
+    const inMenu = b => !b.classList.contains('hidden') &&
+      !b.classList.contains('moved-to-bar');
     const qBtn = settingsGrid.querySelector('.settings-nav-btn[data-target="qualitySection"]');
-    if (qBtn && !qBtn.classList.contains('hidden')) { openSettingsSection(qualitySection, qBtn); return; }
+    if (qBtn && inMenu(qBtn)) { openSettingsSection(qualitySection, qBtn); return; }
     const first = Array.from(settingsGrid.querySelectorAll('.settings-nav-btn[data-target]'))
-      .find(b => !b.classList.contains('hidden'));
+      .find(inMenu);
     if (first) openSettingsSection($(first.dataset.target), first);
   }
   settingsGrid.addEventListener('click', e => {
     const btn = e.target.closest('.settings-nav-btn');
     if (!btn) return;
-    if (btn.dataset.action === 'copy') {
-      const url = new URL(location.href);
-      url.searchParams.set('embed', currentUrl);
-      // Шаг 9.1: «ссылка с текущей позиции» — кладём `&t=` (секунды), если
-      // сейчас играет нативное видео с известной длительностью.
-      const hasVideo = !nativeVideo.classList.contains('hidden') &&
-                       isFinite(nativeVideo.duration) && nativeVideo.duration > 0;
-      const t = hasVideo ? Math.floor(nativeVideo.currentTime) : 0;
-      if (t > 0) url.searchParams.set('t', String(t));
-      else url.searchParams.delete('t');
-      copyText(url.toString(), t > 0 ? 'Ссылка с текущей позиции скопирована' : undefined);
-      return;
-    }
+    if (btn.dataset.action === 'copy') { copyCurrentLink(); return; }
     openSettingsSection($(btn.dataset.target), btn);
   });
   try {
@@ -3964,6 +4148,8 @@
     obs.observe(settingsStore, { subtree: true, attributes: true, attributeFilter: ['class'] });
     obs.observe(settingsBody, { subtree: true, attributes: true, attributeFilter: ['class'] });
   } catch (e) {}
+  initBarShortcutControls();
+  applyBarShortcuts();
   refreshSettingsRoot();
 
   // ============================================================
@@ -4031,7 +4217,8 @@
       // 8.x-fix: открываем сразу вкладку «Качество».
       openDefaultSettingsSection();
       // Шаг 8.2: уводим фокус в панель, чтобы Tab ходил по её элементам.
-      const first = settingsPanel.querySelector('.settings-nav-btn:not(.hidden)');
+      const first = settingsPanel.querySelector(
+        '.settings-nav-btn:not(.hidden):not(.moved-to-bar)');
       if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
     } else {
       // 8.x: закрывая меню, сворачиваем раскрытый раздел.
@@ -7123,6 +7310,8 @@
       bright: brightness,
       // §3.1: языки/цвет/подложка/размер (на каждый язык).
       subsStyle: subsStyle,
+      // Кнопки-разделы настроек, перенесённые на нижнюю полосу.
+      barButtons: barShortcutKeys.slice(),
     });
   }
   function restoreSettings() {
@@ -7155,6 +7344,11 @@
       }
     }
     subsOn = subsStyle.langs.length > 0;
+    if (Array.isArray(s.barButtons)) {
+      barShortcutKeys = s.barButtons.filter(
+        k => BAR_SHORTCUTS.some(c => c.key === k));
+      applyBarShortcuts();
+    }
   }
 
   // Ключ позиции/предпочтений: сериал — по id движка + сезон/серия,
