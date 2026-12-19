@@ -3950,7 +3950,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.15';
+  const PLAYER_UI_VERSION = '2.45.16';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4926,18 +4926,43 @@
     playEpisode(next.ep);
   }
 
-  async function loadEpisodeNav() {
-    if (!catalogApi || !contentId) return;
+  async function fetchCatalogIndex() {
+    if (episodesIndex && episodesIndex.seasons && episodesIndex.seasons.length) {
+      return episodesIndex;
+    }
+    if (!catalogApi || !contentId) return null;
     try {
       const url = catalogApi + '/episodes?content-id=' +
                   encodeURIComponent(contentId);
       const r = await fetch(url, { credentials: 'omit', cache: 'no-store' });
-      if (!r.ok) return;
+      if (!r.ok) return null;
       const list = await r.json();
-      if (!Array.isArray(list) || !list.length) return;
+      if (!Array.isArray(list) || !list.length) return null;
       const index = buildEpisodesIndex(list);
-      if (!index.seasons.length) return;
+      if (!index.seasons.length) return null;
       episodesIndex = index;
+      return index;
+    } catch (e) { return null; }
+  }
+  // Свежая подписанная ссылка на текущую серию из catalog-api: токен
+  // привязан к IP/сессии зрителя, поэтому ссылка из бота на другом IP/VPN
+  // получает 403 на прямом .m3u8 — обновляем её в браузере до запуска.
+  async function refreshCatalogEmbed() {
+    const index = await fetchCatalogIndex();
+    if (!index) return '';
+    const sea = (curSeason != null && index.bySeason[curSeason])
+      ? curSeason : index.seasons[0];
+    const list = seasonEpisodes(sea);
+    if (!list.length) return '';
+    const item = (curEpisode != null && list.find(x => x.ep === curEpisode))
+      || list[0];
+    return (item && item.url) || '';
+  }
+  async function loadEpisodeNav() {
+    if (!catalogApi || !contentId) return;
+    try {
+      const index = await fetchCatalogIndex();
+      if (!index) return;
       if (curSeason == null || !index.bySeason[curSeason]) {
         curSeason = index.seasons[0];
       }
@@ -8553,7 +8578,27 @@
     if (embed) {
       manualUrlInput.value = embed;
       copyInputBtn.classList.remove('hidden');
-      loadFromUrl(embed);
+      const startEmbed = u => {
+        if (!u) return;
+        manualUrlInput.value = u;
+        loadFromUrl(u);
+      };
+      if (contentId && catalogApi) {
+        // Для сериалов с catalog-api обновляем прямой поток под текущий
+        // браузер/IP (иначе токен из чужой ссылки может отдать 403).
+        refreshCatalogEmbed().then(fresh => {
+          if (fresh && fresh !== embed) {
+            try {
+              const u = new URL(location.href);
+              u.searchParams.set('embed', fresh);
+              history.replaceState(null, '', u.toString());
+            } catch (e) {}
+          }
+          startEmbed(fresh || embed);
+        }).catch(() => startEmbed(embed));
+      } else {
+        startEmbed(embed);
+      }
     }
     if (contentId && catalogApi) loadEpisodeNav();
   })();
