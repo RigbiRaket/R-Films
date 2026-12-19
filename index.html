@@ -289,9 +289,8 @@
   .film-logo {
     display: block;
     width: auto;
-    height: auto;
+    height: 44px;
     max-width: 100%;
-    max-height: 44px;
     object-fit: contain;
     user-select: none;
     -webkit-user-drag: none;
@@ -463,11 +462,13 @@
     pointer-events: none;
   }
 
-  /* Панель действий над плеером: оригинальный плеер, скачивание, качество/озвучка. */
+  /* Панель действий под плеером: оригинальный плеер, скачивание, качество/озвучка. */
   .under-player {
+    position: relative;
     width: 100%;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 10px;
     padding: 10px 14px 0;
   }
@@ -488,6 +489,35 @@
     margin: 0 auto;
     padding: 0 6px;
   }
+  /* Широкий ПК: поле ссылки остаётся по центру, панель действий — в левом поле. */
+  .under-player.center-link .player-toolbar {
+    position: absolute;
+    left: 14px;
+    top: 10px;
+    height: 44px;
+    width: auto;
+    flex-wrap: nowrap;
+    z-index: 20;
+  }
+  .under-player.center-link .bottom-input {
+    width: 100%;
+    max-width: min(900px, calc(100% - 2 * var(--tbw, 0px) - 48px));
+    margin: 0 auto;
+    padding: 0 6px;
+  }
+  /* На узком ПК прячем подписи «Качество»/«Озвучка» (значение видно на
+     кнопке) — панель уже, и поле ссылки всё ещё помещается по центру. */
+  .under-player.compact-labels .tool-select > span { display: none; }
+  .dl-group {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .dl-options {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
   @media (max-width: 760px) {
     .under-player {
       flex-direction: column;
@@ -495,8 +525,15 @@
       padding: 10px 10px 0;
       gap: 8px;
     }
-    .under-player .player-toolbar { width: 100%; }
-    .under-player .bottom-input {
+    .under-player .player-toolbar,
+    .under-player.center-link .player-toolbar {
+      position: static;
+      width: 100%;
+      height: auto;
+      flex-wrap: wrap;
+    }
+    .under-player .bottom-input,
+    .under-player.center-link .bottom-input {
       width: 100%;
       max-width: none;
       margin: 0;
@@ -587,6 +624,31 @@
     box-shadow: 0 10px 28px rgba(0,0,0,0.55);
     scrollbar-width: thin;
   }
+  /* Как ползунок громкости: при наведении список качества выезжает вправо.
+     Если справа не хватает места — JS включит обычный вертикальный список. */
+  .tool-select.expand-right .tool-drop-menu {
+    top: 50%;
+    left: calc(100% + 6px);
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 2px;
+    min-width: 0;
+    max-height: none;
+    overflow: visible;
+    transform: translateY(-50%) translateX(-12px);
+    opacity: 0;
+    transition: opacity 0.16s ease, transform 0.18s ease;
+  }
+  .tool-select.expand-right.measuring .tool-drop-menu {
+    visibility: hidden;
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+    transition: none;
+  }
+  .tool-select.expand-right.show-menu .tool-drop-menu {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
   .tool-drop-item {
     display: block;
     width: 100%;
@@ -604,10 +666,40 @@
   }
   .tool-drop-item:hover,
   .tool-drop-item.active { background: var(--accent); color: #000; }
-  @media (hover: none), (pointer: coarse) {
+  /* Телефон/тач: качество и озвучка выезжают из-под кнопки «Скачать». */
+  @media (max-width: 760px), (hover: none), (pointer: coarse) {
+    .dl-options {
+      display: none;
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      z-index: 90;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      width: max-content;
+      max-width: min(260px, calc(100vw - 20px));
+      padding: 10px;
+      background: #1b1d24;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+    }
+    .player-toolbar.dl-open .dl-options {
+      display: flex;
+      animation: dl-options-in 0.16s ease-out;
+    }
+    .dl-options .tool-select { justify-content: space-between; }
+    .dl-options .tool-drop { flex: 1 1 auto; }
+    .dl-options .tool-drop-btn { width: 100%; max-width: none; }
+    .dl-options .tool-drop-menu { left: 0; right: auto; }
     .player-toolbar .dl-btn,
     .player-toolbar .switch-player-btn,
     .tool-drop-btn { height: 40px; }
+  }
+  @keyframes dl-options-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
   }
   
 
@@ -2069,7 +2161,7 @@
     .title-bar { font-size: 13px; }
     /* 10.17: логотип на телефоне компактнее — шапка «липкая» и не должна
        съедать высоту под видео. */
-    .film-logo { max-height: 36px; max-width: min(100%, 360px); }
+    .film-logo { height: 36px; max-width: min(100%, 360px); }
     .ver-badge { font-size: 9px; }
     .source-chip { font-size: 10px; max-width: 44vw; }
     .controls { padding: 0 10px 8px; }
@@ -2156,7 +2248,7 @@
     .brand-icon { width: 18px; height: 18px; }
     .title-bar { font-size: 12px; }
     /* 10.17: в альбоме телефон низкий — логотип ещё ниже. */
-    .film-logo { max-height: 30px; }
+    .film-logo { height: 30px; }
     .ver-badge { font-size: 9px; }
     .source-chip { font-size: 10px; max-width: 30vw; }
     .topbar { padding: 6px 10px; }
@@ -2238,7 +2330,7 @@
     <div class="topbar-title">
       <!-- 10.17: логотип тайтла из TMDB (`&logo=` с бота); при его отсутствии
            показывается название округлым шрифтом. -->
-      <img class="film-logo hidden" id="filmLogo" alt="" decoding="async" referrerpolicy="no-referrer">
+      <img class="film-logo hidden" id="filmLogo" alt="" decoding="async" loading="eager" fetchpriority="high" referrerpolicy="no-referrer">
       <div class="title-bar hidden" id="titleBar"></div>
     </div>
 
@@ -2696,67 +2788,71 @@
     </div>
   </div>
 
-  <div class="under-player">
-  <!-- Действия под плеером: переключатель источника, скачивание, качество/озвучка. -->
-  <div class="player-toolbar hidden" id="playerToolbar">
-    <button class="switch-player-btn hidden" id="switchPlayerBtn" type="button"
-            title="Оригинальный плеер" aria-label="Оригинальный плеер">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="17 1 21 5 17 9"/>
-        <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-        <polyline points="7 23 3 19 7 15"/>
-        <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-      </svg>
-      <span id="switchPlayerText">Оригинальный плеер</span>
-    </button>
-    <a class="dl-btn hidden" id="downloadBtn" href="#" download
-       target="_blank" rel="noopener" title="Скачать видео" aria-label="Скачать видео">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-        <polyline points="7 10 12 15 17 10"/>
-        <line x1="12" y1="15" x2="12" y2="3"/>
-      </svg>
-      <span>Скачать</span>
-    </a>
-    <div class="tool-select hidden" id="downloadQualityWrap" title="Качество для скачивания">
-      <span>Качество</span>
-      <div class="tool-drop">
-        <button type="button" class="tool-drop-btn" id="downloadQualityBtn"
-                aria-haspopup="listbox" aria-expanded="false">—</button>
-        <div class="tool-drop-menu hidden" id="downloadQualityMenu" role="listbox"></div>
+  <div class="under-player" id="underPlayer">
+    <!-- Действия под плеером: переключатель источника, скачивание, качество/озвучка. -->
+    <div class="player-toolbar hidden" id="playerToolbar">
+      <button class="switch-player-btn hidden" id="switchPlayerBtn" type="button"
+              title="Оригинальный плеер" aria-label="Оригинальный плеер">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="17 1 21 5 17 9"/>
+          <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+          <polyline points="7 23 3 19 7 15"/>
+          <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+        </svg>
+        <span id="switchPlayerText">Оригинальный плеер</span>
+      </button>
+      <div class="dl-group">
+        <a class="dl-btn hidden" id="downloadBtn" href="#" download
+           target="_blank" rel="noopener" title="Скачать видео" aria-label="Скачать видео">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Скачать</span>
+        </a>
+        <div class="dl-options" id="downloadOptions">
+          <div class="tool-select hidden" id="downloadQualityWrap" title="Качество для скачивания">
+            <span>Качество</span>
+            <div class="tool-drop">
+              <button type="button" class="tool-drop-btn" id="downloadQualityBtn"
+                      aria-haspopup="listbox" aria-expanded="false">—</button>
+              <div class="tool-drop-menu hidden" id="downloadQualityMenu" role="listbox"></div>
+            </div>
+          </div>
+          <div class="tool-select hidden" id="downloadVoiceWrap" title="Озвучка для скачивания">
+            <span>Озвучка</span>
+            <div class="tool-drop">
+              <button type="button" class="tool-drop-btn" id="downloadVoiceBtn"
+                      aria-haspopup="listbox" aria-expanded="false">—</button>
+              <div class="tool-drop-menu hidden" id="downloadVoiceMenu" role="listbox"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="tool-select hidden" id="downloadVoiceWrap" title="Озвучка для скачивания">
-      <span>Озвучка</span>
-      <div class="tool-drop">
-        <button type="button" class="tool-drop-btn" id="downloadVoiceBtn"
-                aria-haspopup="listbox" aria-expanded="false">—</button>
-        <div class="tool-drop-menu hidden" id="downloadVoiceMenu" role="listbox"></div>
-      </div>
-    </div>
-  </div>
 
-  <form class="bottom-input" id="manualForm" autocomplete="off">
-    <button type="button" class="input-toggle-btn" id="inputToggleBtn" aria-label="Показать или скрыть поле ввода ссылки" aria-expanded="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/>
-        <circle cx="12" cy="12" r="3"/>
-      </svg>
-    </button>
-    <button type="button" class="copy-input-btn hidden" id="copyInputBtn" title="Скопировать ссылку" aria-label="Скопировать ссылку">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-      </svg>
-    </button>
-    <input type="text" id="manualUrl" placeholder="Вставьте ссылку (.m3u8, .mp4 или embed)" spellcheck="false">
-    <button type="submit" class="play-input-btn" id="playInputBtn">
-      <svg viewBox="0 0 24 24" fill="currentColor">
-        <path d="M8 5v14l11-7z"/>
-      </svg>
-      Воспроизвести
-    </button>
-  </form>
+    <form class="bottom-input" id="manualForm" autocomplete="off">
+      <button type="button" class="input-toggle-btn" id="inputToggleBtn" aria-label="Показать или скрыть поле ввода ссылки" aria-expanded="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
+      <button type="button" class="copy-input-btn hidden" id="copyInputBtn" title="Скопировать ссылку" aria-label="Скопировать ссылку">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+        </svg>
+      </button>
+      <input type="text" id="manualUrl" placeholder="Вставьте ссылку (.m3u8, .mp4 или embed)" spellcheck="false">
+      <button type="submit" class="play-input-btn" id="playInputBtn">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5v14l11-7z"/>
+        </svg>
+        Воспроизвести
+      </button>
+    </form>
   </div>
 </div>
 
@@ -2791,8 +2887,10 @@
   const seekPreview      = $('seekPreview');
   const seekPreviewTime  = $('seekPreviewTime');
   const lockBtn          = $('lockBtn');
+  const underPlayer      = $('underPlayer');
   const playerToolbar    = $('playerToolbar');
   const downloadBtn      = $('downloadBtn');
+  const downloadOptions  = $('downloadOptions');
   const switchPlayerBtn  = $('switchPlayerBtn');
   const switchPlayerText = $('switchPlayerText');
   const downloadQualityWrap = $('downloadQualityWrap');
@@ -3709,7 +3807,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.4';
+  const PLAYER_UI_VERSION = '2.45.5';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -3981,14 +4079,65 @@
     copyText(manualUrlInput.value);
   });
 
+  // Мобильная/тач-панель: качество и озвучка выезжают из-под «Скачать».
+  function isCompactToolbar() {
+    return !!(window.matchMedia && window.matchMedia(
+      '(max-width: 760px), (hover: none), (pointer: coarse)').matches);
+  }
+  function isFineHover() {
+    return !!(window.matchMedia &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  }
+  function hasDownloadChoices() {
+    return !!((downloadQualityWrap &&
+                !downloadQualityWrap.classList.contains('hidden')) ||
+              (downloadVoiceWrap &&
+                !downloadVoiceWrap.classList.contains('hidden')));
+  }
+  function closeDownloadOptions() {
+    if (playerToolbar) playerToolbar.classList.remove('dl-open');
+  }
+  function positionDownloadOptions() {
+    if (!downloadOptions || !downloadBtn || !playerToolbar ||
+        !playerToolbar.classList.contains('dl-open')) return;
+    downloadOptions.style.left = '0px';
+    downloadOptions.style.maxWidth = 'min(260px, calc(100vw - 20px))';
+    const rect = downloadOptions.getBoundingClientRect();
+    const overflow = rect.right - (window.innerWidth - 10);
+    if (overflow > 0) {
+      const btnRect = downloadBtn.getBoundingClientRect();
+      const shift = Math.min(overflow, Math.max(0, btnRect.left - 10));
+      downloadOptions.style.left = (-shift) + 'px';
+    }
+  }
+  function openDownloadOptions() {
+    if (!playerToolbar) return;
+    closeToolMenus();
+    playerToolbar.classList.add('dl-open');
+    positionDownloadOptions();
+  }
   // Шаг 1.2: после клика по «Скачать» снимаем фокус — иначе Space снова
   // срабатывает по ссылке и мешает паузе/воспроизведению.
-  downloadBtn.addEventListener('click', () => setTimeout(() => downloadBtn.blur(), 0));
+  downloadBtn.addEventListener('click', (e) => {
+    if (isCompactToolbar() && hasDownloadChoices() && playerToolbar &&
+        !playerToolbar.classList.contains('dl-open')) {
+      e.preventDefault();
+      openDownloadOptions();
+    } else {
+      closeDownloadOptions();
+    }
+    setTimeout(() => downloadBtn.blur(), 0);
+  });
   if (switchPlayerBtn) switchPlayerBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     switchPlayerMode();
   });
+  let toolCloseTimer = null;
   function closeToolMenus() {
+    [downloadQualityWrap, downloadVoiceWrap].forEach(wrap => {
+      if (!wrap) return;
+      wrap.classList.remove('expand-right', 'show-menu', 'measuring');
+    });
     [downloadQualityMenu, downloadVoiceMenu].forEach(menu => {
       if (menu) menu.classList.add('hidden');
     });
@@ -3996,28 +4145,73 @@
       if (btn) btn.setAttribute('aria-expanded', 'false');
     });
   }
-  function toggleToolMenu(btn, menu) {
-    if (!btn || !menu) return;
-    const willOpen = menu.classList.contains('hidden');
-    closeToolMenus();
-    if (willOpen) {
-      menu.classList.remove('hidden');
-      btn.setAttribute('aria-expanded', 'true');
-    }
+  function canExpandRight(wrap, menu) {
+    if (!wrap || !menu || !menu.children.length) return false;
+    wrap.classList.add('expand-right', 'measuring');
+    menu.classList.remove('hidden');
+    const needed = menu.getBoundingClientRect().width;
+    menu.classList.add('hidden');
+    wrap.classList.remove('expand-right', 'measuring');
+    const space = window.innerWidth - wrap.getBoundingClientRect().right - 12;
+    return needed + 2 <= space;
   }
-  if (downloadQualityBtn) downloadQualityBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleToolMenu(downloadQualityBtn, downloadQualityMenu);
-  });
-  if (downloadVoiceBtn) downloadVoiceBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleToolMenu(downloadVoiceBtn, downloadVoiceMenu);
+  function openToolMenu(wrap, menu, btn, preferExpand) {
+    if (!wrap || !menu || !btn || !menu.children.length) return;
+    if (wrap.classList.contains('hidden')) return;
+    window.clearTimeout(toolCloseTimer);
+    closeToolMenus();
+    const expand = !!preferExpand && canExpandRight(wrap, menu);
+    wrap.classList.toggle('expand-right', expand);
+    menu.classList.remove('hidden');
+    btn.setAttribute('aria-expanded', 'true');
+    if (expand) requestAnimationFrame(() => wrap.classList.add('show-menu'));
+  }
+  function toggleToolMenu(wrap, btn, menu) {
+    if (!menu) return;
+    if (!menu.classList.contains('hidden')) closeToolMenus();
+    else openToolMenu(wrap, menu, btn, true);
+  }
+  const toolDrops = [
+    { wrap: downloadQualityWrap, btn: downloadQualityBtn,
+      menu: downloadQualityMenu },
+    { wrap: downloadVoiceWrap, btn: downloadVoiceBtn,
+      menu: downloadVoiceMenu },
+  ];
+  toolDrops.forEach(({ wrap, btn, menu }) => {
+    if (!wrap || !btn || !menu) return;
+    wrap.addEventListener('mouseenter', () => {
+      if (!isFineHover() || isCompactToolbar()) return;
+      openToolMenu(wrap, menu, btn, true);
+    });
+    wrap.addEventListener('mouseleave', () => {
+      if (!isFineHover() || isCompactToolbar()) return;
+      window.clearTimeout(toolCloseTimer);
+      toolCloseTimer = window.setTimeout(() => {
+        if (!wrap.matches(':hover')) closeToolMenus();
+      }, 180);
+    });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // На ПК меню уже открыто наведением — клик по кнопке его не закрывает.
+      if (isFineHover() && !isCompactToolbar() && wrap.matches(':hover') &&
+          !menu.classList.contains('hidden')) return;
+      toggleToolMenu(wrap, btn, menu);
+    });
   });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.tool-drop')) closeToolMenus();
+    if (playerToolbar && playerToolbar.classList.contains('dl-open') &&
+        !e.target.closest('.dl-group')) closeDownloadOptions();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeToolMenus();
+    if (e.key === 'Escape') {
+      closeToolMenus();
+      closeDownloadOptions();
+    }
+  });
+  window.addEventListener('resize', () => {
+    updateUnderPlayerLayout();
+    positionDownloadOptions();
   });
   
   manualUrlInput.addEventListener('input', () => {
@@ -4758,7 +4952,50 @@
     updateSwitchBtn();
   }
 
-  // Панель над плеером: переключатель источника, скачивание, качество/озвучка.
+  // ПК: поле ссылки по центру, панель — в левом поле, если места хватает.
+  function updateUnderPlayerLayout() {
+    if (!underPlayer || !playerToolbar) return;
+    if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
+      underPlayer.classList.remove('center-link', 'compact-labels');
+      underPlayer.style.removeProperty('--tbw');
+      closeDownloadOptions();
+      return;
+    }
+    if (playerToolbar.classList.contains('hidden')) {
+      underPlayer.classList.remove('center-link', 'compact-labels');
+      underPlayer.style.removeProperty('--tbw');
+      return;
+    }
+    const measure = () => {
+      const kids = Array.from(playerToolbar.children).filter(el => {
+        if (el.classList.contains('hidden')) return false;
+        return getComputedStyle(el).display !== 'none';
+      });
+      let w = 0;
+      kids.forEach((el, i) => {
+        w += el.getBoundingClientRect().width + (i ? 8 : 0);
+      });
+      return w;
+    };
+    const inner = underPlayer.clientWidth - 28;
+    const fits = (w, min) => w > 0 && inner - 2 * (w + 16) >= min;
+    underPlayer.classList.remove('compact-labels');
+    let tbw = measure();
+    if (!fits(tbw, 570)) {
+      underPlayer.classList.add('compact-labels');
+      const compactW = measure();
+      tbw = fits(compactW, 480) ? compactW : 0;
+    }
+    if (tbw > 0) {
+      underPlayer.style.setProperty('--tbw', tbw + 'px');
+      underPlayer.classList.add('center-link');
+    } else {
+      underPlayer.classList.remove('center-link', 'compact-labels');
+      underPlayer.style.removeProperty('--tbw');
+    }
+  }
+
+  // Панель под плеером: переключатель источника, скачивание, качество/озвучка.
   function updateSwitchBtn() {
     if (!switchPlayerBtn) return;
     const inEmbed = playerContainer.classList.contains('embed-mode');
@@ -4779,7 +5016,9 @@
                    downloadQualityWrap].some(
         el => el && !el.classList.contains('hidden'));
       playerToolbar.classList.toggle('hidden', !any);
+      if (!any) closeDownloadOptions();
     }
+    updateUnderPlayerLayout();
   }
   function applySwitchReturn() {
     const r = pendingSwitchReturn;
@@ -4879,6 +5118,8 @@
       if (first) first.classList.add('active');
     }
     updateSwitchBtn();
+    updateUnderPlayerLayout();
+    positionDownloadOptions();
   }
   function setupDownloadVariants(raw) {
     dlVariants = [];
@@ -7259,11 +7500,27 @@
   function isFilmLogoUrl(value) {
     return /^https:\/\/image\.tmdb\.org\/t\/p\/[\w.\/-]+$/.test(value || '');
   }
+  function showFilmLogo(show) {
+    if (show) {
+      filmLogo.classList.remove('hidden');
+      titleBar.classList.add('hidden');
+    } else {
+      filmLogo.classList.add('hidden');
+      if (titleBar.textContent) {
+        titleBar.classList.remove('hidden');
+        ensureRoundedFont();
+      }
+    }
+  }
+  // Картинка загрузилась — показываем логотип вместо названия.
+  filmLogo.addEventListener('load', () => {
+    if (logoBroken || !filmLogoUrl || !filmLogo.naturalWidth) return;
+    showFilmLogo(true);
+  });
   // Картинка не загрузилась — тихо откатываемся на название текстом.
   filmLogo.addEventListener('error', () => {
     logoBroken = true;
-    filmLogo.classList.add('hidden');
-    if (titleBar.textContent) { titleBar.classList.remove('hidden'); ensureRoundedFont(); }
+    showFilmLogo(false);
   });
   // Бот кладёт в `title` «Название — Провайдер [— Озвучка] [— S1E1]». Для шапки
   // берём только первое звено (само название) — плеер/озвучку не показываем.
@@ -7287,15 +7544,26 @@
       updateMediaSessionMetadata(text);   // Шаг 6.1: то же название на локскрине/в шторке
     }
     // 10.17: пока есть живой логотип — показываем его, текст держим скрытым
-    // (он остаётся и для Media Session, и как запасной показ).
+    // (он остаётся и для Media Session, и как запасной показ). Пока картинка
+    // не загрузилась (или на телефоне её не пускает сеть), видно название
+    // текстом — шапка не остаётся пустой.
     if (filmLogoUrl && !logoBroken) {
-      if (filmLogo.getAttribute('src') !== filmLogoUrl) filmLogo.src = filmLogoUrl;
-      filmLogo.classList.remove('hidden');
-      titleBar.classList.add('hidden');
+      if (filmLogo.getAttribute('src') !== filmLogoUrl) {
+        filmLogo.classList.add('hidden');
+        filmLogo.src = filmLogoUrl;
+      }
+      if (filmLogo.complete && filmLogo.naturalWidth > 0) {
+        showFilmLogo(true);
+      } else if (!titleBar.textContent) {
+        filmLogo.classList.remove('hidden');
+      } else {
+        filmLogo.classList.add('hidden');
+        titleBar.classList.remove('hidden');
+        ensureRoundedFont();
+      }
       return;
     }
-    filmLogo.classList.add('hidden');
-    if (titleBar.textContent) { titleBar.classList.remove('hidden'); ensureRoundedFont(); }
+    showFilmLogo(false);
   }
   // Шаг 5.4: при переключении серии внутри плеера обновляем шапку —
   // «Название — N сезон, M серия — Название серии».
