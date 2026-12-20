@@ -3950,7 +3950,7 @@
   //  Шаг 7.2–7.4, 7.9–7.10: шапка, театр, поле ввода, бейдж, источник
   // ============================================================
   // 7.9: номер сборки плеера (синхронизировать с bot/app.py `__version__`).
-  const PLAYER_UI_VERSION = '2.45.16';
+  const PLAYER_UI_VERSION = '2.45.17';
   verBadge.textContent = 'v' + PLAYER_UI_VERSION;
   verBadge.title = 'R·Films player v' + PLAYER_UI_VERSION;
 
@@ -4758,6 +4758,70 @@
   //  серий меняются от запроса к запросу, поэтому текущую серию определяем
   //  по номерам (&sea=/&epi=), а не сопоставлением URL.
   // ============================================================
+  // U26-fix: часть тайтлов catalog-api отдаёт в `filepath` ссылку на
+  // `parsed.json` со списком `sources` вместо прямого `.m3u8`. В плеере
+  // такой JSON показывался текстом; разворачиваем его в HLS-манифест.
+  function isParsedJsonUrl(url) {
+    try {
+      const base = (typeof location !== 'undefined') ? location.href : undefined;
+      const p = new URL(String(url || ''), base).pathname.toLowerCase();
+      return /\.json$/.test(p);
+    } catch (e) {
+      return /\.json(\?|#|$)/i.test(String(url || ''));
+    }
+  }
+
+  function isHlsUrlStrict(url) {
+    try {
+      const base = (typeof location !== 'undefined') ? location.href : undefined;
+      return /\.m3u8$/i.test(new URL(String(url || ''), base).pathname);
+    } catch (e) {
+      return /\.m3u8(\?|#|$)/i.test(String(url || ''));
+    }
+  }
+
+  function extractHlsFromSources(data, baseUrl) {
+    if (!data || !Array.isArray(data.sources)) return '';
+    const base = baseUrl || ((typeof location !== 'undefined') ? location.href : '');
+    const abs = raw => {
+      const value = String(raw || '').trim();
+      if (!value) return '';
+      try { return new URL(value, base || undefined).href; }
+      catch (e) { return value; }
+    };
+    const ordered = data.sources
+      .filter(s => s && typeof s === 'object')
+      .slice()
+      .sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
+    for (const src of ordered) {
+      const link = abs(src.link);
+      if (link && isHlsUrlStrict(link)) return link;
+      let best = '', bestQ = -1;
+      for (const item of (Array.isArray(src.links) ? src.links : [])) {
+        if (!item || typeof item !== 'object') continue;
+        const candidate = abs(item.src);
+        if (!candidate || !isHlsUrlStrict(candidate)) continue;
+        const q = parseInt(String(item.quality || '0').replace(/[^\d]/g, ''), 10) || 0;
+        if (q > bestQ) { bestQ = q; best = candidate; }
+      }
+      if (best) return best;
+    }
+    return '';
+  }
+
+  const parsedHlsCache = new Map();
+  async function resolvePlayableUrl(url) {
+    if (!isParsedJsonUrl(url)) return url;
+    if (parsedHlsCache.has(url)) return parsedHlsCache.get(url);
+    try {
+      const r = await fetch(url, { credentials: 'omit', cache: 'no-store' });
+      if (!r.ok) return '';
+      const hls = extractHlsFromSources(await r.json(), url);
+      if (hls) parsedHlsCache.set(url, hls);
+      return hls;
+    } catch (e) { return ''; }
+  }
+
   function pickEpisodeUrl(episode) {
     const variants = ((episode && episode.episodeVariants) || [])
       .filter(v => v && v.filepath);
@@ -4879,22 +4943,34 @@
 
   // Переключение серии без выхода из плеера: подменяем `embed` в адресной
   // строке (чтобы «Скопировать ссылку» отдавала текущую серию) и играем поток.
-  function playEpisode(episode, seekTime) {
+  let episodePlaySeq = 0;
+  async function playEpisode(episode, seekTime) {
     const item = seasonEpisodes(curSeason).find(x => x.ep === episode);
     if (!item || !item.url) return;
+    const seq = ++episodePlaySeq;
+    let playUrl = item.url;
+    if (isParsedJsonUrl(playUrl)) {
+      playUrl = await resolvePlayableUrl(playUrl);
+      if (seq !== episodePlaySeq) return;
+      if (!playUrl) {
+        if (fallbackUrl) { playEmbed(fallbackUrl); return; }
+        showToast('Не удалось открыть серию', { error: true, retry: true });
+        return;
+      }
+    }
     savePosition(true);      // 8.x-fix: фиксируем момент уходящей серии
     curEpisode = episode;
     navSeason = curSeason;   // 8.x-fix: меню следует за воспроизведением
     try {
       const u = new URL(location.href);
-      u.searchParams.set('embed', item.url);
+      u.searchParams.set('embed', playUrl);
       u.searchParams.set('sea', String(curSeason));
       u.searchParams.set('epi', String(episode));
       u.searchParams.delete('t');   // Шаг 9.1: стартовая позиция — только для входной ссылки
       history.replaceState(null, '', u.toString());
     } catch (e) {}
-    manualUrlInput.value = item.url;
-    loadFromUrl(item.url);
+    manualUrlInput.value = playUrl;
+    loadFromUrl(playUrl);
     // 8.x-fix: перематываем на запрошенный момент после загрузки метаданных.
     if (seekTime != null) pendingEpisodeSeek = seekTime;
     renderEpisodeNav();
@@ -4956,7 +5032,10 @@
     if (!list.length) return '';
     const item = (curEpisode != null && list.find(x => x.ep === curEpisode))
       || list[0];
-    return (item && item.url) || '';
+    const raw = (item && item.url) || '';
+    if (!raw) return '';
+    if (isParsedJsonUrl(raw)) return (await resolvePlayableUrl(raw)) || '';
+    return raw;
   }
   async function loadEpisodeNav() {
     if (!catalogApi || !contentId) return;
@@ -5712,6 +5791,31 @@
     copyInputBtn.classList.remove('hidden');
     
     const path = parsed.pathname.toLowerCase();
+    if (/\.json$/i.test(path)) {
+      // parsed.json (VeoVeo): разворачиваем в HLS, иначе браузер покажет JSON.
+      setLoading(true);
+      resolvePlayableUrl(url).then(hls => {
+        if (currentUrl !== url) return;
+        if (hls) {
+          try {
+            const u = new URL(location.href);
+            if (u.searchParams.get('embed') === url) {
+              u.searchParams.set('embed', hls);
+              history.replaceState(null, '', u.toString());
+            }
+          } catch (e) {}
+          manualUrlInput.value = hls;
+          loadFromUrl(hls, keepSwitchReturn);
+        } else if (fallbackUrl) {
+          manualUrlInput.value = fallbackUrl;
+          playEmbed(fallbackUrl);
+        } else {
+          setLoading(false);
+          showToast('Не удалось открыть поток', { error: true, retry: true });
+        }
+      });
+      return;
+    }
     if (/\.m3u8$/i.test(path)) playHls(url);
     else if (/\.(mp4|webm|ogg|mkv|m4v|mov)$/i.test(path)) playMp4(url);
     else playEmbed(url);
